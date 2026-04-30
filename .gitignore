@@ -33,3 +33,7 @@ Thumbs.db
 
 # CSV files, if private data
 csvFiles/
+
+# User uploaded files
+static/uploads/*
+!static/uploads/.gitkeep
