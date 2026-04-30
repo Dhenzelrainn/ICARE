@@ -1,0 +1,124 @@
+{% extends "TEACHER/teacher_Base.html" %}
+{% block content %}
+<div class="container mt-4">
+  <h3 class="fw-bold mb-4">Student Management</h3>
+
+  <!-- Filter and Search -->
+  <form method="GET" class="row g-3 align-items-end mb-4">
+    <div class="col-md-4">
+      <label class="form-label fw-semibold">Section</label>
+      <select name="section" class="form-select">
+        <option value="">All Sections</option>
+        <option value="A" {% if selected_section == 'A' %}selected{% endif %}>Section A</option>
+        <option value="B" {% if selected_section == 'B' %}selected{% endif %}>Section B</option>
+      </select>
+    </div>
+    <div class="col-md-6">
+      <label class="form-label fw-semibold">Search by Name</label>
+      <input type="text" name="search" class="form-control" placeholder="Enter student name..." value="{{ search_query }}">
+    </div>
+    <div class="col-md-2">
+      <button type="submit" class="btn btn-primary w-100 mt-4">Filter</button>
+    </div>
+  </form>
+
+  <!-- Tabs -->
+  <ul class="nav nav-tabs mb-3" id="studentTabs" role="tablist">
+    <li class="nav-item" role="presentation">
+      <button class="nav-link active" id="active-tab" data-bs-toggle="tab" data-bs-target="#active" type="button" role="tab">Active Students</button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link" id="graduated-tab" data-bs-toggle="tab" data-bs-target="#graduated" type="button" role="tab">Graduated Students</button>
+    </li>
+  </ul>
+
+  <div class="tab-content" id="studentTabsContent">
+    <!-- Active Students -->
+    <div class="tab-pane fade show active" id="active" role="tabpanel">
+      <div class="card shadow-sm">
+        <div class="card-header active-header">Active Students</div>
+        <div class="card-body p-0">
+          <div class="table-responsive">
+            <table class="table table-hover table-bordered mb-0 align-middle">
+              <thead class="table-light">
+                <tr>
+                  <th style="width:60px">ID</th>
+                  <th>Name</th>
+                  <th>Gender</th>
+                  <th>Section</th>
+                  <th>Status</th>
+                  <th>Enrolled</th>
+                  <th class="text-center" style="width:120px">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for s in active_students %}
+                <tr>
+                  <td>{{ s.id }}</td>
+                  <td>{{ s.enrollment.first_name }} {{ s.enrollment.last_name }}</td>
+                  <td>{{ s.gender }}</td>
+                  <td>{{ s.section }}</td>
+                  <td><span class="badge badge-active">Active</span></td>
+                  <td>
+                    {{ s.enrolled_at|datefmt('%Y-%m-%d') if s.enrolled_at else '—' }}
+                  </td>
+                  <td class="text-center">
+                    <a href="{{ url_for('teacher_view_student', id=s.id) }}" class="btn btn-outline-primary btn-sm">View</a>
+                  </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="7" class="text-center text-muted">No active students found.</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Graduated Students -->
+    <div class="tab-pane fade" id="graduated" role="tabpanel">
+      <div class="card shadow-sm mt-4">
+        <div class="card-header graduated-header">Graduated Students</div>
+        <div class="card-body p-0">
+          <div class="table-responsive">
+            <table class="table table-hover table-bordered mb-0 align-middle">
+              <thead class="table-light">
+                <tr>
+                  <th style="width:60px">ID</th>
+                  <th>Name</th>
+                  <th>Gender</th>
+                  <th>Section</th>
+                  <th>Graduated</th>
+                  <th class="text-center" style="width:120px">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for s in graduated_students %}
+                <tr>
+                  <td>{{ s.id }}</td>
+                  <td>{{ s.enrollment.first_name }} {{ s.enrollment.last_name }}</td>
+                  <td>{{ s.gender }}</td>
+                  <td>{{ s.section }}</td>
+                  <td>
+                    <span class="badge badge-graduated">Graduated</span>
+                    <span class="ms-2 text-muted small">
+                      {{ s.graduated_at|datefmt('%Y-%m-%d') if s.graduated_at else '—' }}
+                    </span>
+                  </td>
+                  <td class="text-center">
+                    <a href="{{ url_for('teacher_view_student', id=s.id) }}" class="btn btn-outline-primary btn-sm">View</a>
+                  </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="6" class="text-center text-muted">No graduated students found.</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

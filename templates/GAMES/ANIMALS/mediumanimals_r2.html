@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Animals — Medium Round 2</title>
+
+<style>
+*{box-sizing:border-box;font-family:Poppins,Arial;}
+body{
+  margin:0;padding:0;
+  background:linear-gradient(135deg,#7DECB1,#B5FFFC);
+  min-height:100vh;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;text-align:center;padding:20px;
+}
+
+/* BACK BUTTON */
+.back{
+  position:fixed;left:14px;top:14px;background:#69c6ff;
+  padding:10px 14px;border-radius:10px;text-decoration:none;
+  color:#032a47;font-weight:800;box-shadow:0 6px 12px rgba(0,0,0,.18);
+}
+
+/* TITLE */
+.card-title{
+  font-size:34px;font-weight:900;color:#033;margin-bottom:12px;
+}
+
+/* META (timer, score, mistakes) */
+.meta{
+  display:flex;gap:18px;align-items:center;
+  justify-content:center;font-weight:700;margin-bottom:10px;
+}
+.meta div{font-size:18px}
+
+/* INSTRUCTION */
+.instruction{
+  font-size:22px;font-weight:700;margin-top:10px;color:#022;
+}
+
+/* EMOJI */
+.big-emoji{
+  font-size:110px;margin-top:12px;
+}
+
+/* CHOICE GRID */
+.row{
+  display:flex;justify-content:center;flex-wrap:wrap;
+  gap:20px;margin-top:26px;max-width:900px;
+}
+
+.box{
+  width:180px;height:180px;
+  background:white;border-radius:18px;
+  box-shadow:0 12px 24px rgba(0,0,0,.18);
+  display:flex;align-items:center;justify-content:center;
+  cursor:pointer;transition:transform .12s;
+  font-size:32px;font-weight:800;
+}
+.box:hover{transform:scale(1.05);}
+
+/* FEEDBACK */
+.feedback{
+  height:36px;font-size:22px;font-weight:800;margin-top:18px;
+}
+
+/* NEXT BUTTON */
+#nextBtn{
+  display:none;margin-top:20px;padding:12px 22px;
+  border:none;border-radius:12px;
+  background:#1E90FF;color:white;font-size:18px;
+  cursor:pointer;
+}
+</style>
+</head>
+
+<body>
+
+<a class="back" href="mediumanimals.html">← Back</a>
+
+<div class="card-title">Animals — Medium • Round 2</div>
+
+<div class="meta">
+  <div id="progressLabel">Item 1 of 10</div>
+  <div id="timerDiv">⏳ 15s</div>
+  <div id="scoreDiv">Score: 0</div>
+  <div id="mistakesDiv">Mistakes: 0 / 3</div>
+</div>
+
+<div class="instruction">Anong hayop ito?</div>
+
+<div id="emoji" class="big-emoji">🦁</div>
+
+<div class="row" id="row"></div>
+
+<div class="feedback" id="feedback"></div>
+
+<button id="nextBtn">Next</button>
+
+<script>
+/* CONFIG */
+const TIME_LIMIT = 15;
+const MAX_MISTAKES = 3;
+const TOTAL = 10;
+const ROUND_KEY = "mediumanimals_r2";
+
+/* ITEMS (question emoji + correct + 3 wrong text choices) */
+const items = [
+  { emoji:"🦁", answer:"Lion", wrong:["Tiger","Wolf","Leopard"] },
+  { emoji:"🐎", answer:"Horse", wrong:["Zebra","Deer","Ox"] },
+  { emoji:"🐑", answer:"Sheep", wrong:["Goat","Cow","Pig"] },
+  { emoji:"🐐", answer:"Goat", wrong:["Sheep","Dog","Cat"] },
+  { emoji:"🦇", answer:"Bat", wrong:["Owl","Bird","Penguin"] },
+  { emoji:"🐋", answer:"Whale", wrong:["Dolphin","Shark","Fish"] },
+  { emoji:"🐭", answer:"Mouse", wrong:["Hamster","Rabbit","Cat"] },
+  { emoji:"🐻", answer:"Bear", wrong:["Fox","Panda","Dog"] },
+  { emoji:"🐺", answer:"Wolf", wrong:["Fox","Dog","Cat"] },
+  { emoji:"🦓", answer:"Zebra", wrong:["Horse","Deer","Rhino"] }
+];
+
+let index = 0, score = 0, mistakes = 0;
+let timeLeft = TIME_LIMIT, timer;
+
+/* ELEMENTS */
+const emojiDiv = document.getElementById("emoji");
+const row = document.getElementById("row");
+const feedback = document.getElementById("feedback");
+const nextBtn = document.getElementById("nextBtn");
+const timerDiv = document.getElementById("timerDiv");
+const scoreDiv = document.getElementById("scoreDiv");
+const mistakesDiv = document.getElementById("mistakesDiv");
+const progressLabel = document.getElementById("progressLabel");
+
+/* VOICE */
+function speak(t){
+  try{
+    let u = new SpeechSynthesisUtterance(t);
+    u.lang = "tl-PH"; 
+    u.rate = 0.95;
+    u.pitch = 1.2;
+    speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+  }catch(e){}
+}
+
+/* TIMER */
+function startTimer(){
+  clearInterval(timer);
+  timeLeft = TIME_LIMIT;
+  timerDiv.textContent = "⏳ " + timeLeft + "s";
+
+  timer = setInterval(()=>{
+    timeLeft--;
+    timerDiv.textContent = "⏳ " + timeLeft + "s";
+
+    if(timeLeft <= 0){
+      clearInterval(timer);
+      handleWrong("Time's up");
+    }
+  },1000);
+}
+
+/* LOAD ITEM */
+function loadItem(){
+  const item = items[index];
+
+  progressLabel.textContent = `Item ${index+1} of ${TOTAL}`;
+  emojiDiv.textContent = item.emoji;
+
+  feedback.textContent = "";
+  nextBtn.style.display = "none";
+
+  let opts = [item.answer, ...item.wrong].sort(()=>Math.random()-0.5);
+
+  row.innerHTML = "";
+  opts.forEach(opt=>{
+    let div = document.createElement("div");
+    div.className = "box";
+    div.textContent = opt;
+    div.onclick = ()=> check(opt);
+    row.appendChild(div);
+  });
+
+  speak("Anong hayop ito?");
+  startTimer();
+}
+
+/* CHECK ANSWER */
+function check(choice){
+  clearInterval(timer);
+
+  if(choice === items[index].answer){
+    score++;
+    scoreDiv.textContent = "Score: " + score;
+    feedback.style.color = "green";
+    feedback.textContent = "Tama!";
+    speak("Tama!");
+
+  } else {
+    handleWrong("Mali!");
+  }
+
+  nextBtn.style.display = "inline-block";
+}
+
+/* WRONG HANDLING */
+function handleWrong(msg){
+  mistakes++;
+  mistakesDiv.textContent = `Mistakes: ${mistakes} / ${MAX_MISTAKES}`;
+  feedback.style.color = "red";
+  feedback.textContent = msg;
+  speak("Mali.");
+
+  if(mistakes >= MAX_MISTAKES){
+    endGame();
+  }
+}
+
+/* NEXT */
+nextBtn.onclick = ()=>{
+  index++;
+  if(index >= TOTAL || mistakes >= MAX_MISTAKES){
+    endGame();
+  } else loadItem();
+};
+
+/* END GAME */
+function endGame(){
+  clearInterval(timer);
+
+  localStorage.setItem(ROUND_KEY, "done");
+
+  speak(`Tapos na. Score mo ay ${score}.`);
+  setTimeout(()=>{ location.href = "mediumanimals.html"; }, 900);
+}
+
+/* INIT */
+loadItem();
+</script>
+
+</body>
+</html>

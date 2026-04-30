@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Medium Fruits - Round 3</title>
+
+<style>
+    body{
+        font-family:"Poppins",sans-serif;
+        background:linear-gradient(135deg,#7DECB1,#B5FFFC);
+        margin:0;
+        display:flex;
+        justify-content:center;
+        align-items:center;
+        height:100vh;
+    }
+    .container{
+        width:92%;max-width:420px;
+        background:rgba(255,255,255,0.12);
+        padding:25px;border-radius:16px;
+        text-align:center;
+    }
+    .top-bar{
+        display:flex;justify-content:space-between;
+        font-weight:700;color:#033;margin-bottom:10px;
+    }
+    .emoji-box{font-size:120px;margin:20px 0;}
+    .title{font-size:28px;font-weight:900;color:#033;}
+    .instruction{font-size:18px;font-weight:700;color:#033;margin-bottom:14px;}
+    .options{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+    .option{
+        background:white;border:2px solid #1E90FF;border-radius:12px;
+        padding:16px;font-size:20px;font-weight:700;cursor:pointer;
+        transition:.15s;color:#033;
+    }
+    .option:hover{transform:scale(1.05);background:#e8f3ff;}
+    #feedback{min-height:26px;font-size:20px;font-weight:800;margin-top:10px;}
+    .next-btn{
+        display:none;margin-top:14px;padding:12px 20px;
+        background:#1E90FF;border:none;color:white;border-radius:12px;
+        font-weight:800;cursor:pointer;
+    }
+    .back-btn{
+        margin-top:16px;padding:10px 20px;background:#69c6ff;
+        border:none;border-radius:10px;font-weight:700;
+        cursor:pointer;color:#033;
+    }
+</style>
+</head>
+
+<body>
+<div class="container">
+
+    <div class="top-bar">
+        <div>⏱ Time: <span id="timer">15</span></div>
+        <div>⭐ Score: <span id="score">0</span></div>
+        <div>❌ Mali: <span id="mistakes">0</span>/2</div>
+    </div>
+
+    <div class="title">Medium Fruits — Round 3</div>
+
+    <div id="emoji" class="emoji-box">🥭</div>
+
+    <div class="instruction" id="instruction">Alin dito ang tamang prutas?</div>
+
+    <div class="options" id="options"></div>
+
+    <div id="feedback"></div>
+
+    <button id="nextBtn" class="next-btn">Next</button>
+    <button class="back-btn" onclick="location.href='mediumfruits.html'">Back</button>
+</div>
+
+<script>
+const items = [
+    { emoji:"🥭", word:"mango" },
+    { emoji:"🍇", word:"grapes" },
+    { emoji:"🍋", word:"lemon" },
+    { emoji:"🍉", word:"watermelon" },
+    { emoji:"🍊", word:"orange" },
+    { emoji:"🥒", word:"cucumber" },
+    { emoji:"🥬", word:"lettuce" },
+    { emoji:"🥕", word:"carrot" },
+    { emoji:"🌶️", word:"chili" },
+    { emoji:"🥔", word:"potato" }
+];
+
+let index = 0;
+let score = 0;
+let mistakes = 0;
+let timeLeft = 15;
+let timer;
+
+function speak(txt){
+    const u = new SpeechSynthesisUtterance(txt);
+    u.lang="tl-PH";
+    speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+}
+
+function startTimer(){
+    clearInterval(timer);
+    timeLeft = 15;
+    document.getElementById("timer").textContent = timeLeft;
+
+    timer = setInterval(()=>{
+        timeLeft--;
+        document.getElementById("timer").textContent = timeLeft;
+        if(timeLeft <= 0){
+            clearInterval(timer);
+            handle(false,"Ubos na ang oras!");
+        }
+    },1000);
+}
+
+function loadItem(){
+    const item = items[index];
+    document.getElementById("emoji").textContent = item.emoji;
+    document.getElementById("instruction").textContent = "Alin dito ang tamang prutas?";
+    speak("Alin dito ang tamang prutas?");
+
+    let choices = [item.word];
+    while(choices.length < 4){
+        let w = items[Math.floor(Math.random()*items.length)].word;
+        if(!choices.includes(w)) choices.push(w);
+    }
+    choices.sort(()=>Math.random()-0.5);
+
+    const box = document.getElementById("options");
+    box.innerHTML = "";
+
+    choices.forEach(c=>{
+        const d = document.createElement("div");
+        d.className = "option";
+        d.textContent = c;
+        d.onclick = ()=>select(c === item.word);
+        box.appendChild(d);
+    });
+
+    document.getElementById("feedback").textContent = "";
+    document.getElementById("nextBtn").style.display = "none";
+
+    startTimer();
+}
+
+function select(correct){
+    clearInterval(timer);
+    handle(correct, correct ? "Tama!" : "Mali!");
+}
+
+function handle(correct,msg){
+    const fb = document.getElementById("feedback");
+    fb.textContent = msg;
+    fb.style.color = correct ? "green" : "red";
+    speak(msg);
+
+    if(correct){
+        score++;
+        document.getElementById("score").textContent = score;
+    } else {
+        mistakes++;
+        document.getElementById("mistakes").textContent = mistakes;
+        if(mistakes >= 2){
+            fb.textContent = "Talo! Subukan muli.";
+            return;
+        }
+    }
+
+    document.querySelectorAll(".option").forEach(o=>o.onclick=null);
+    document.getElementById("nextBtn").style.display="inline-block";
+}
+
+document.getElementById("nextBtn").onclick = ()=>{
+    index++;
+    if(index >= items.length){
+        alert("Round Complete!");
+        location.href="mediumfruits.html";
+        return;
+    }
+    loadItem();
+};
+
+loadItem();
+</script>
+
+</body>
+</html>

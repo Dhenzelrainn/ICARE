@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hard — Fruits & Vegetables (Rounds)</title>
+
+<style>
+* { box-sizing: border-box; font-family: Poppins, Arial; }
+
+body {
+  margin:0;
+  padding:0;
+  background: linear-gradient(135deg,#7DECB1,#B5FFFC);
+  min-height:100vh;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  text-align:center;
+  padding:20px;
+}
+
+.back {
+  position:fixed;
+  left:14px; top:14px;
+  background:#69c6ff;
+  padding:10px 14px;
+  border-radius:10px;
+  text-decoration:none;
+  color:#032a47;
+  font-weight:800;
+}
+
+.card {
+  width:92%;
+  max-width:420px;
+  background:rgba(255,255,255,0.12);
+  padding:25px;
+  border-radius:16px;
+  box-shadow:0 8px 20px rgba(0,0,0,0.12);
+}
+
+.card-title {
+  font-size:34px;
+  color:#033;
+  font-weight:900;
+  margin-bottom:8px;
+}
+
+.note {
+  font-size:16px;
+  font-weight:600;
+  color:#033;
+  margin-top:10px;
+}
+
+.grid {
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+  width:100%;
+  margin-top:18px;
+}
+
+.btn {
+  width:100%;
+  padding:16px;
+  border-radius:12px;
+  border:none;
+  font-size:20px;
+  font-weight:800;
+  background:#1E90FF;
+  color:white;
+  cursor:pointer;
+}
+
+.btn.lock {
+  background:#888;
+  color:#ddd;
+  cursor:not-allowed;
+}
+</style>
+</head>
+
+<body>
+
+<a class="back" href="fruitsveg.html">← Back</a>
+
+<div class="card">
+  <div class="card-title">Hard — Choose Round</div>
+  <p class="note">Bawat round mas mahirap at mas mabilis ang timer.</p>
+
+  <div class="grid">
+    <button id="r1" class="btn">Round 1</button>
+    <button id="r2" class="btn">Round 2</button>
+    <button id="r3" class="btn">Round 3</button>
+  </div>
+
+  <p class="note">Tapusin ang round para ma-unlock ang kasunod.</p>
+</div>
+
+<script>
+/* =======================================================
+   LOAD & FIX SAVE FILE (fruitProgress)
+======================================================= */
+
+function fixFruitSave(){
+    const def = {
+        easy:{r1:false,r2:false,r3:false},
+        medium:{r1:false,r2:false,r3:false},
+        hard:{r1:false,r2:false,r3:false},
+        extreme:{r1:false,r2:false,r3:false}
+    };
+
+    let raw = localStorage.getItem("fruitProgress");
+    let saved;
+
+    try { saved = JSON.parse(raw); }
+    catch(e){ saved = null; }
+
+    if(!saved || typeof saved !== "object"){
+        localStorage.setItem("fruitProgress", JSON.stringify(def));
+        return def;
+    }
+
+    ["easy","medium","hard","extreme"].forEach(level=>{
+        if(!saved[level] || typeof saved[level] !== "object"){
+            saved[level] = { r1:false, r2:false, r3:false };
+        }
+        ["r1","r2","r3"].forEach(r=>{
+            if(saved[level][r] !== true && saved[level][r] !== false)
+                saved[level][r] = false;
+        });
+    });
+
+    localStorage.setItem("fruitProgress", JSON.stringify(saved));
+    return saved;
+}
+
+let prog = fixFruitSave();
+
+/* =======================================================
+   BUTTON LOGIC
+======================================================= */
+
+const r1 = document.getElementById("r1");
+const r2 = document.getElementById("r2");
+const r3 = document.getElementById("r3");
+
+/* Round 1 — unlocked after MEDIUM r3 */
+if (prog.medium.r3) {
+  r1.onclick = () => location.href = "hardfruits_r1.html";
+} else {
+  r1.classList.add("lock");
+  r1.disabled = true;
+}
+
+/* Round 2 — unlocked after HARD r1 */
+if (prog.hard.r1) {
+  r2.onclick = () => location.href = "hardfruits_r2.html";
+} else {
+  r2.classList.add("lock");
+  r2.disabled = true;
+}
+
+/* Round 3 — unlocked after HARD r2 */
+if (prog.hard.r2) {
+  r3.onclick = () => location.href = "hardfruits_r3.html";
+} else {
+  r3.classList.add("lock");
+  r3.disabled = true;
+}
+
+</script>
+
+</body>
+</html>

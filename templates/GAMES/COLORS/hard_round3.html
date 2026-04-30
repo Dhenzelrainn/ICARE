@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Hard — Round 3 (Colors)</title>
+<style>
+*{box-sizing:border-box;font-family:Poppins,Arial;}
+body{
+  margin:0;padding:0;
+  background:linear-gradient(135deg,#7DECB1,#B5FFFC);
+  min-height:100vh;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;text-align:center;padding:20px;
+}
+
+.back{
+  position:fixed;left:14px;top:14px;
+  background:#69c6ff;padding:10px 14px;
+  border-radius:10px;text-decoration:none;
+  color:#032a47;font-weight:800;
+}
+
+.title{font-size:34px;color:#033;margin:8px 0;font-weight:800}
+
+.meta{
+  display:flex;gap:14px;
+  align-items:center;justify-content:center;
+  font-weight:700;margin-top:6px;
+}
+
+#timerDiv{font-size:18px}
+.instruction{margin-top:12px;font-size:22px;font-weight:700;color:#033}
+
+.row{
+  display:flex;flex-direction:row;justify-content:center;
+  gap:20px;margin-top:24px;flex-wrap:wrap;
+}
+
+.box{
+  width:200px;height:200px;border-radius:18px;
+  cursor:pointer;box-shadow:0 12px 24px rgba(0,0,0,.18);
+  transition: transform .12s;
+}
+.box:hover{transform:scale(1.04)}
+
+.feedback{
+  height:36px;font-size:22px;font-weight:800;margin-top:18px;
+  min-height:32px;
+}
+
+#nextBtn,#exitBtn{
+  display:none;margin-top:18px;padding:12px 22px;
+  border-radius:12px;border:none;font-size:18px;
+  cursor:pointer;color:#fff;
+}
+
+#nextBtn{background:#1E90FF;}
+#exitBtn{background:#FF4E4E;}
+</style>
+</head>
+<body>
+
+<!-- BACK BUTTON -->
+<a class="back" href="/colors/hardcolors">← Back</a>
+
+<div id="gameCard" class="card">
+  <div class="title">Hard — Round 3</div>
+
+  <div class="meta">
+    <div id="progressLabel">Item 1 of 10</div>
+    <div id="timerDiv">⏳ 10s</div>
+  </div>
+
+  <div class="instruction" id="instruction">Piliin ang kulay…</div>
+
+  <div class="row" id="row"></div>
+
+  <div class="feedback" id="feedback"></div>
+
+  <button id="nextBtn">Next</button>
+  <button id="exitBtn">Exit</button>
+</div>
+
+<!-- ✅ SAFE STUDENT ID INJECTION -->
+<script>
+const STUDENT_ID = Number("{{ student_id }}");
+</script>
+
+<script>
+/* AUTO-FIX SAVE DATA */
+function fixColorSave(){
+  const def = {
+    easy:{r1:false,r2:false,r3:false},
+    medium:{r1:false,r2:false,r3:false},
+    hard:{r1:false,r2:false,r3:false},
+    extreme:{r1:false,r2:false,r3:false}
+  };
+  let saved;
+  try{ saved = JSON.parse(localStorage.getItem("colorProgress")); }
+  catch(e){ saved = null; }
+
+  if(!saved){
+    localStorage.setItem("colorProgress", JSON.stringify(def));
+    return def;
+  }
+
+  ["easy","medium","hard","extreme"].forEach(level=>{
+    if(!saved[level]) saved[level] = {...def[level]};
+    ["r1","r2","r3"].forEach(r=>{
+      if(typeof saved[level][r] !== "boolean"){
+        saved[level][r] = false;
+      }
+    });
+  });
+
+  localStorage.setItem("colorProgress", JSON.stringify(saved));
+  return saved;
+}
+let prog = fixColorSave();
+
+/* CONFIG */
+const TIME_LIMIT = 10;
+const TOTAL = 10;
+const MAX_MISTAKES = 1;
+
+const COLORS = [
+  {name:"SAFFRON",hex:"#F4C430"},
+  {name:"BURGUNDY",hex:"#800020"},
+  {name:"MAUVE",hex:"#E0B0FF"},
+  {name:"MUSTARD",hex:"#FFDB58"},
+  {name:"EMERALD",hex:"#50C878"},
+  {name:"RUST",hex:"#B7410E"},
+  {name:"CHARCOAL",hex:"#333333"},
+  {name:"PERIWINKLE",hex:"#CCCCFF"},
+  {name:"SEPIA",hex:"#704214"},
+  {name:"TURQUOISE",hex:"#40E0D0"}
+];
+
+let index = 0;
+let score = 0;
+let mistakes = 0;
+let timeLeft = TIME_LIMIT;
+let timer = null;
+let correctName = "";
+
+/* ELEMENTS */
+const row = document.getElementById("row");
+const timerDiv = document.getElementById("timerDiv");
+const progressLabel = document.getElementById("progressLabel");
+const instruction = document.getElementById("instruction");
+const feedback = document.getElementById("feedback");
+const nextBtn = document.getElementById("nextBtn");
+
+/* SPEECH */
+function speak(t){
+  try{
+    let u = new SpeechSynthesisUtterance(t);
+    u.lang="tl-PH"; u.rate=0.95; u.pitch=1.2;
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+  }catch(e){}
+}
+
+/* TIMER */
+function startTimer(){
+  clearInterval(timer);
+  timeLeft = TIME_LIMIT;
+  timerDiv.textContent = `⏳ ${timeLeft}s`;
+
+  timer = setInterval(()=>{
+    timeLeft--;
+    timerDiv.textContent = `⏳ ${timeLeft}s`;
+
+    if(timeLeft <= 0){
+      clearInterval(timer);
+      fail("⏳ Ubos na ang oras!");
+    }
+  },1000);
+}
+
+/* LOAD ROUND */
+function loadRound(){
+  progressLabel.textContent = `Item ${index+1} of 10`;
+  feedback.textContent = "";
+  nextBtn.style.display = "none";
+
+  let chosen = COLORS[index];
+  correctName = chosen.name;
+
+  instruction.textContent = `Piliin ang kulay ${chosen.name.toLowerCase()}`;
+  speak(`Piliin ang kulay ${chosen.name}`);
+
+  let wrong = COLORS.filter(c=>c.name!==chosen.name)
+                    .sort(()=>Math.random()-0.5)
+                    .slice(0,3);
+
+  let choices = [chosen, ...wrong].sort(()=>Math.random()-0.5);
+
+  row.innerHTML = "";
+  choices.forEach(c=>{
+    let b = document.createElement("div");
+    b.className = "box";
+    b.style.background = c.hex;
+    b.onclick = ()=> choose(c.name);
+    row.appendChild(b);
+  });
+
+  startTimer();
+}
+
+/* CHOOSE */
+function choose(name){
+  clearInterval(timer);
+
+  if(name === correctName){
+    score++;
+    feedback.style.color = "green";
+    feedback.textContent = "Tama!";
+    speak("Tama!");
+    nextBtn.style.display = "inline-block";
+  } else {
+    fail("❌ Mali!");
+  }
+}
+
+/* FAIL = ONE MISTAKE → EXIT HARD MODE */
+function fail(msg){
+  mistakes = 1;
+
+  feedback.style.color = "red";
+  feedback.textContent = msg;
+  speak("Mali!");
+
+  setTimeout(()=> location.href = "/colors/hardcolors", 700);
+}
+
+/* NEXT ROUND */
+nextBtn.onclick = ()=>{
+  index++;
+  if(index >= TOTAL){
+    finishRound();
+  } else {
+    loadRound();
+  }
+};
+
+/* SUCCESS END */
+function finishRound(){
+  clearInterval(timer);
+
+  let saved = JSON.parse(localStorage.getItem("colorProgress"));
+  saved.hard.r3 = true;
+  localStorage.setItem("colorProgress", JSON.stringify(saved));
+
+  speak("Natapos mo ang Hard Round 3! Magaling!");
+
+  document.getElementById("gameCard").innerHTML = `
+    <h1>Round Complete!</h1>
+    <h2>You completed Hard Round 3!</h2>
+    <button id="exitFinalBtn"
+      style="margin-top:25px;padding:14px 22px;
+             background:#FF4E4E;color:white;border:none;
+             border-radius:12px;font-size:20px;cursor:pointer;">
+      Exit
+    </button>
+  `;
+
+  document.getElementById("exitFinalBtn").onclick = ()=>{
+    location.href="/colors/hardcolors";
+  };
+}
+
+/* INIT */
+loadRound();
+</script>
+
+</body>
+</html>

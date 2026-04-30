@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Medium — Letters (Rounds)</title>
+
+<style>
+*{box-sizing:border-box;font-family:Poppins,Arial;}
+
+body{
+    margin:0;
+    padding:0;
+    background:linear-gradient(135deg,#7DECB1,#B5FFFC);
+    min-height:100vh;
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+    align-items:center;
+    text-align:center;
+}
+
+h1{
+    font-size:40px;
+    font-weight:800;
+    color:#033;
+    margin-bottom:25px;
+}
+
+.grid{
+    display:flex;
+    flex-direction:column;
+    gap:20px;
+    width:100%;
+    max-width:380px;
+}
+
+.btn{
+    width:100%;
+    padding:18px;
+    font-size:22px;
+    font-weight:800;
+    border:none;
+    border-radius:14px;
+    cursor:pointer;
+    background:#1E90FF;
+    color:white;
+    box-shadow:0 12px 24px rgba(0,0,0,.18);
+    transition:.15s;
+}
+
+.lock{
+    background:#888;
+    color:#ddd;
+    cursor:not-allowed;
+}
+
+.note{
+    margin-top:15px;
+    font-size:18px;
+    color:#033;
+    font-weight:600;
+}
+
+.back{
+  position:fixed;
+  top:15px;
+  left:15px;
+  background:#69c6ff;
+  padding:10px 16px;
+  border-radius:10px;
+  text-decoration:none;
+  color:#032a47;
+  font-weight:800;
+  font-size:18px;
+  box-shadow:0 4px 8px rgba(0,0,0,.25);
+}
+</style>
+</head>
+
+<body>
+
+<a class="back" href="letters.html">← Back</a>
+
+<h1>Medium — Choose Round</h1>
+
+<div class="grid">
+    <button id="r1" class="btn">Round 1</button>
+    <button id="r2" class="btn lock" disabled>Round 2</button>
+    <button id="r3" class="btn lock" disabled>Round 3</button>
+</div>
+
+<div class="note">Finish a round to unlock the next.</div>
+
+<script>
+/* ============================================
+   ENSURE SAVE FILE EXISTS & IS VALID
+============================================ */
+
+function ensureSaveFile(){
+    const defaultSave = {
+        easy:{ r1:false, r2:false, r3:false },
+        medium:{ r1:false, r2:false, r3:false },
+        hard:{ r1:false, r2:false, r3:false },
+        extreme:{ r1:false, r2:false, r3:false }
+    };
+
+    let saved = localStorage.getItem("lettersProgress");
+
+    if(!saved){
+        localStorage.setItem("lettersProgress", JSON.stringify(defaultSave));
+        return defaultSave;
+    }
+
+    try { saved = JSON.parse(saved); }
+    catch {
+        localStorage.setItem("lettersProgress", JSON.stringify(defaultSave));
+        return defaultSave;
+    }
+
+    if(!saved.medium){
+        saved.medium = { r1:false, r2:false, r3:false };
+        localStorage.setItem("lettersProgress", JSON.stringify(saved));
+    }
+
+    return saved;
+}
+
+let prog = ensureSaveFile();
+
+/* BUTTONS */
+const r1 = document.getElementById("r1");
+const r2 = document.getElementById("r2");
+const r3 = document.getElementById("r3");
+
+/* Round 1 always open */
+r1.onclick = () => location.href = "mediumletters_r1.html";
+
+/* Round 2 unlock if R1 complete */
+if (prog.medium.r1 === true){
+    r2.disabled = false;
+    r2.classList.remove("lock");
+    r2.onclick = () => location.href = "mediumletters_r2.html";
+}
+
+/* Round 3 unlock if R2 complete */
+if (prog.medium.r2 === true){
+    r3.disabled = false;
+    r3.classList.remove("lock");
+    r3.onclick = () => location.href = "mediumletters_r3.html";
+}
+</script>
+
+</body>
+</html>

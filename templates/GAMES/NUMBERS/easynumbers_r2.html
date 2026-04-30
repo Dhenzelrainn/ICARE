@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Easy Numbers - Round 2</title>
+
+<style>
+*{box-sizing:border-box;font-family:"Poppins",sans-serif;}
+body{
+  margin:0;
+  background:linear-gradient(135deg,#7DECB1,#B5FFFC);
+  min-height:100vh;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  padding:20px;
+}
+.game-card{
+  width:100%;
+  max-width:420px;
+  background:#ffffff;
+  padding:20px 18px 18px;
+  border-radius:18px;
+  box-shadow:0 10px 22px rgba(0,0,0,0.18);
+}
+.back-btn{
+  background:#5ec2ff;
+  color:#003049;
+  padding:10px 16px;
+  border-radius:10px;
+  text-decoration:none;
+  font-weight:bold;
+  display:inline-block;
+  margin-bottom:10px;
+  box-shadow:0 4px 10px rgba(0,0,0,.18);
+}
+h1{
+  text-align:center;
+  margin:8px 0 12px;
+  color:#03304a;
+  font-size:26px;
+  font-weight:900;
+}
+.status-row{
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:center;
+  gap:10px;
+  margin:8px 0;
+  font-weight:bold;
+  color:#03304a;
+  font-size:14px;
+}
+.question-text{
+  text-align:center;
+  font-size:20px;
+  margin:10px 0 14px;
+  color:#03304a;
+  font-weight:700;
+}
+.emoji-box{
+  font-size:60px;
+  text-align:center;
+  margin-bottom:18px;
+}
+.options{
+  display:grid;
+  grid-template-columns:repeat(2,1fr);
+  gap:10px;
+  margin-bottom:14px;
+}
+.option{
+  background:white;
+  border-radius:12px;
+  padding:14px;
+  text-align:center;
+  font-size:22px;
+  font-weight:700;
+  cursor:pointer;
+  box-shadow:0 3px 10px rgba(0,0,0,0.1);
+  transition:.12s;
+}
+.option:hover{
+  transform:scale(1.03);
+}
+.feedback{
+  text-align:center;
+  font-size:18px;
+  font-weight:bold;
+  min-height:24px;
+}
+.btn-row{
+  margin-top:10px;
+  text-align:center;
+}
+.main-btn{
+  padding:10px 20px;
+  border-radius:12px;
+  border:none;
+  font-weight:800;
+  font-size:16px;
+  cursor:pointer;
+  margin:0 6px;
+}
+#nextBtn{
+  background:#1e90ff;
+  color:white;
+  display:none;
+}
+#exitBtn{
+  background:#ff5c6c;
+  color:white;
+  display:none;
+}
+</style>
+</head>
+
+<body>
+
+<div class="game-card">
+
+  <a class="back-btn" href="easynumbers.html">⮜ Back</a>
+
+  <h1>Easy Numbers — Round 2</h1>
+
+  <div class="status-row">
+    <div id="statusTime">⏳ Time: 12s</div>
+    <div id="statusScore">⭐ Score: 0</div>
+    <div id="statusMistakes">❌ Mistakes: 0 / 3</div>
+  </div>
+
+  <div class="status-row">
+    <div id="progress">Tanong 1 / 10</div>
+  </div>
+
+  <div class="question-text" id="questionText">
+    Ilang bituin ang nakikita mo?
+  </div>
+
+  <div class="emoji-box" id="emojiBox">⭐</div>
+
+  <div class="options" id="options"></div>
+
+  <div class="feedback" id="feedback"></div>
+
+  <div class="btn-row">
+    <button id="nextBtn" class="main-btn">Next</button>
+    <button id="exitBtn" class="main-btn">Exit</button>
+  </div>
+
+</div>
+
+<script>
+/* ============================
+   AUTO-FIX numbersProgress
+============================ */
+function fixNumbersSave(){
+  const defaultSave = {
+    easy:{r1:false,r2:false,r3:false},
+    medium:{r1:false,r2:false,r3:false},
+    hard:{r1:false,r2:false,r3:false},
+    extreme:{r1:false,r2:false,r3:false}
+  };
+  let raw = localStorage.getItem("numbersProgress");
+  let saved = null;
+  try{ saved = JSON.parse(raw); }catch(e){ saved = null; }
+
+  if(!saved || typeof saved !== "object"){
+    localStorage.setItem("numbersProgress", JSON.stringify(defaultSave));
+    return defaultSave;
+  }
+
+  ["easy","medium","hard","extreme"].forEach(level=>{
+    if(!saved[level] || typeof saved[level] !== "object"){
+      saved[level] = {r1:false,r2:false,r3:false};
+    }
+    ["r1","r2","r3"].forEach(r=>{
+      if(saved[level][r] !== true && saved[level][r] !== false){
+        saved[level][r] = false;
+      }
+    });
+  });
+
+  localStorage.setItem("numbersProgress", JSON.stringify(saved));
+  return saved;
+}
+fixNumbersSave();
+
+/* ============================
+   ROUND SETTINGS
+============================ */
+const MIN = 1;
+const MAX = 10;           // still 1–10 for Easy
+const TIME_LIMIT = 12;
+const MAX_MISTAKES = 3;
+
+let allNumbers = [];
+for(let i=MIN;i<=MAX;i++) allNumbers.push(i);
+allNumbers = allNumbers.sort(()=>Math.random()-0.5).slice(0,10);
+
+let current = 0;
+let score = 0;
+let mistakes = 0;
+let timeLeft = TIME_LIMIT;
+let timer = null;
+let failed = false;
+
+const emojiChar = "⭐";
+
+/* ============================
+   ELEMENTS
+============================ */
+const emojiBox = document.getElementById("emojiBox");
+const optionsBox = document.getElementById("options");
+const feedback = document.getElementById("feedback");
+const nextBtn = document.getElementById("nextBtn");
+const exitBtn = document.getElementById("exitBtn");
+const progress = document.getElementById("progress");
+const statusTime = document.getElementById("statusTime");
+const statusScore = document.getElementById("statusScore");
+const statusMistakes = document.getElementById("statusMistakes");
+const questionText = document.getElementById("questionText");
+
+/* ============================
+   VOICE
+============================ */
+function speak(text){
+  try{
+    const msg = new SpeechSynthesisUtterance(text);
+    msg.lang = "tl-PH";
+    msg.rate = 0.95;
+    msg.pitch = 1.2;
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(msg);
+  }catch(e){}
+}
+
+/* ============================
+   STATUS & TIMER
+============================ */
+function updateStatus(){
+  statusTime.textContent = `⏳ Time: ${timeLeft}s`;
+  statusScore.textContent = `⭐ Score: ${score}`;
+  statusMistakes.textContent = `❌ Mistakes: ${mistakes} / ${MAX_MISTAKES}`;
+}
+
+function startTimer(){
+  clearInterval(timer);
+  timeLeft = TIME_LIMIT;
+  updateStatus();
+  timer = setInterval(()=>{
+    timeLeft--;
+    updateStatus();
+    if(timeLeft <= 0){
+      clearInterval(timer);
+      handleFail("Naubos na ang oras.");
+    }
+  },1000);
+}
+
+/* ============================
+   GAME LOGIC
+============================ */
+function loadQuestion(){
+  if(failed) return;
+
+  const number = allNumbers[current];
+  progress.textContent = `Tanong ${current+1} / ${allNumbers.length}`;
+  questionText.textContent = "Ilang bituin ang nakikita mo?";
+
+  emojiBox.textContent = emojiChar.repeat(number);
+
+  let wrong = [];
+  for(let i=MIN;i<=MAX;i++){
+    if(i !== number) wrong.push(i);
+  }
+  wrong = wrong.sort(()=>Math.random()-0.5).slice(0,3);
+  const optionSet = [number, ...wrong].sort(()=>Math.random()-0.5);
+
+  optionsBox.innerHTML = "";
+  feedback.textContent = "";
+  nextBtn.style.display = "none";
+
+  optionSet.forEach(val=>{
+    const btn = document.createElement("div");
+    btn.className = "option";
+    btn.textContent = val;
+    btn.onclick = ()=> onAnswer(val, number);
+    optionsBox.appendChild(btn);
+  });
+
+  speak("Ilang bituin ang nakikita mo? Piliin ang tamang bilang.");
+  startTimer();
+}
+
+function disableOptions(){
+  document.querySelectorAll(".option").forEach(o=>{
+    o.style.pointerEvents = "none";
+    o.style.opacity = 0.6;
+  });
+}
+
+function onAnswer(chosen, correctNumber){
+  if(failed) return;
+
+  if(chosen === correctNumber){
+    clearInterval(timer);
+    score++;
+    updateStatus();
+    feedback.style.color = "green";
+    feedback.textContent = "Tama!";
+    speak("Tama! Magaling.");
+    disableOptions();
+    nextBtn.style.display = "inline-block";
+  }else{
+    mistakes++;
+    updateStatus();
+    feedback.style.color = "red";
+    feedback.textContent = "Mali, subukan muli.";
+    speak("Mali, subukan muli.");
+
+    if(mistakes >= MAX_MISTAKES){
+      clearInterval(timer);
+      handleFail("Tatlong beses ka nang nagkamali.");
+    }
+  }
+}
+
+function handleFail(msg){
+  failed = true;
+  feedback.style.color = "#c00";
+  feedback.textContent = msg;
+  speak(msg + " Talo sa round na ito. Babalik tayo sa menu.");
+  disableOptions();
+  nextBtn.style.display = "none";
+  exitBtn.style.display = "inline-block";
+}
+
+/* Next question */
+nextBtn.onclick = ()=>{
+  if(failed) return;
+  current++;
+  if(current >= allNumbers.length){
+    finishRound();
+  }else{
+    loadQuestion();
+  }
+};
+
+/* Finish round (success only) */
+function finishRound(){
+  clearInterval(timer);
+  feedback.style.color = "#03304a";
+  feedback.textContent = `Tapos na! Score: ${score} / ${allNumbers.length}`;
+  speak(`Tapos na. Naka ${score} ka sa ${allNumbers.length}.`);
+  optionsBox.innerHTML = "";
+  emojiBox.textContent = "";
+  questionText.textContent = "Round Complete!";
+
+  const save = fixNumbersSave();
+  save.easy.r2 = true;
+  localStorage.setItem("numbersProgress", JSON.stringify(save));
+
+  nextBtn.style.display = "none";
+  exitBtn.style.display = "inline-block";
+}
+
+/* Exit button */
+exitBtn.onclick = ()=>{
+  location.href = "easynumbers.html";
+};
+
+/* INIT */
+updateStatus();
+loadQuestion();
+</script>
+
+</body>
+</html>

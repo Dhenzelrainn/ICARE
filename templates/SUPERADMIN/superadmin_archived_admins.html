@@ -1,0 +1,73 @@
+{% extends "SUPERADMIN/superadmin_base.html" %}
+{% block content %}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h3 class="fw-bold mb-0">Archived Admin Accounts</h3>
+
+    <!-- RIGHT SIDE BUTTON (BLUE) -->
+    <a href="{{ url_for('superadmins_admins') }}" class="btn btn-primary">
+        Back to Admin Accounts
+    </a>
+</div>
+
+<div class="card p-3">
+    <div class="table-responsive">
+        <table class="table table-striped align-middle">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Username</th>
+                    <th>Name</th>
+                    <th>Date Created</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for a in admins %}
+                <tr>
+                    <td>{{ a.id }}</td>
+                    <td>{{ a.username }}</td>
+                    <td>{{ a.first_name }} {{ a.surname }}</td>
+
+                    <!-- FIXED: remove strftime, use safe slicing -->
+                    <td>{{ a.created_at[:10] if a.created_at else '—' }}</td>
+
+                    <td class="d-flex gap-2">
+
+                        <!-- View -->
+                        <a href="{{ url_for('superadmin_view_admin', uid=a.id) }}" 
+                           class="btn btn-sm btn-info text-white">
+                            View
+                        </a>
+
+                        <!-- Restore -->
+                        <form method="post" action="{{ url_for('superadmin_restore_admin', uid=a.id) }}">
+                            <button class="btn btn-sm btn-success" type="submit">
+                                Restore
+                            </button>
+                        </form>
+
+                        <!-- Delete Permanently -->
+                        <form method="post" 
+                              action="{{ url_for('superadmin_delete_admin', uid=a.id) }}"
+                              onsubmit="return confirm('Delete permanently? This cannot be undone.');">
+                            <button class="btn btn-sm btn-danger" type="submit">
+                                Delete
+                            </button>
+                        </form>
+
+                    </td>
+                </tr>
+
+                {% else %}
+                <tr>
+                    <td colspan="5" class="text-center">No archived admins.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% endblock %}

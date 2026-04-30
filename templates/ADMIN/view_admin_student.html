@@ -1,0 +1,74 @@
+{% extends "ADMIN/admin_base.html" %}
+{% block content %}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h2 class="fw-bold">Student Profile</h2>
+    <a href="{{ url_for('admin_students') }}" class="btn btn-secondary">← Back to Students</a>
+</div>
+
+<div class="card shadow-sm p-4">
+
+    <h5 class="mb-3">Child Information</h5>
+    <div class="row mb-2">
+        <div class="col-md-4">
+            <strong>Full Name:</strong>
+            {{ enrollment.first_name }} {{ enrollment.middle_name }} {{ enrollment.last_name }}
+        </div>
+
+        <div class="col-md-4">
+            <strong>Nickname:</strong>
+            {{ enrollment.nickname or 'N/A' }}
+        </div>
+
+        <div class="col-md-4">
+            <strong>Birthday:</strong>
+            {% if enrollment.birthday %}
+                {{ enrollment.birthday | datefmt('%Y-%m-%d') }}
+            {% else %}
+                N/A
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="row mb-4">
+        <div class="col-md-4"><strong>Age:</strong> {{ enrollment.age }}</div>
+        <div class="col-md-4"><strong>Gender:</strong> {{ enrollment.gender }}</div>
+        <div class="col-md-4"><strong>Section:</strong> {{ student.section }}</div>
+    </div>
+
+    <h5 class="mb-3">Mother's Information</h5>
+    <div class="row mb-2">
+        <div class="col-md-4"><strong>Name:</strong> {{ enrollment.mother_first_name }} {{ enrollment.mother_middle_name }} {{ enrollment.mother_last_name }}</div>
+        <div class="col-md-4"><strong>Occupation:</strong> {{ enrollment.mother_occupation }}</div>
+        <div class="col-md-4"><strong>Contact:</strong> {{ enrollment.mother_contact }}</div>
+    </div>
+
+    <div class="row mb-4">
+        <div class="col-md-4"><strong>Education:</strong> {{ enrollment.mother_education }}</div>
+        <div class="col-md-4"><strong>School:</strong> {{ enrollment.mother_school }}</div>
+        <div class="col-md-4"><strong>Year Graduated:</strong> {{ enrollment.mother_year_graduated }}</div>
+    </div>
+
+    <h5 class="mb-3">Father's Information</h5>
+    <div class="row mb-2">
+        <div class="col-md-4"><strong>Name:</strong> {{ enrollment.father_first_name }} {{ enrollment.father_middle_name }} {{ enrollment.father_last_name }}</div>
+        <div class="col-md-4"><strong>Occupation:</strong> {{ enrollment.father_occupation }}</div>
+        <div class="col-md-4"><strong>Contact:</strong> {{ enrollment.father_contact }}</div>
+    </div>
+
+    <div class="row mb-4">
+        <div class="col-md-4"><strong>Education:</strong> {{ enrollment.father_education }}</div>
+        <div class="col-md-4"><strong>School:</strong> {{ enrollment.father_school }}</div>
+        <div class="col-md-4"><strong>Year Graduated:</strong> {{ enrollment.father_year_graduated }}</div>
+    </div>
+
+    <h5 class="mb-3">Guardian Information (Optional)</h5>
+    <div class="row mb-2">
+        <div class="col-md-4"><strong>Name:</strong> {{ enrollment.guardian_first_name }} {{ enrollment.guardian_middle_name }} {{ enrollment.guardian_last_name }}</div>
+        <div class="col-md-4"><strong>Occupation:</strong> {{ enrollment.guardian_occupation }}</div>
+        <div class="col-md-4"><strong>Contact:</strong> {{ enrollment.guardian_contact }}</div>
+    </div>
+
+</div>
+
+{% endblock %}

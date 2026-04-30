@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Medium – Days & Months (Round 3)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+    body {
+        margin:0; padding:0;
+        font-family:"Poppins",sans-serif;
+        background:linear-gradient(135deg,#7DECB1,#B5FFFC);
+        display:flex; justify-content:center; align-items:center;
+        min-height:100vh;
+    }
+    .card {
+        width:92%; max-width:900px;
+        background:rgba(255,255,255,0.12);
+        padding:25px;
+        border-radius:14px;
+        text-align:center;
+        box-shadow:0 8px 20px rgba(0,0,0,0.12);
+    }
+    h1 { color:#03304a; }
+    #question { font-size:24px; font-weight:600; margin-top:20px; }
+
+    .choices {
+        display:grid;
+        grid-template-columns:1fr 1fr;
+        gap:16px;
+        margin-top:25px;
+    }
+    .choice-btn {
+        background:white;
+        border:none;
+        padding:18px;
+        border-radius:12px;
+        font-size:22px;
+        font-weight:700;
+        cursor:pointer;
+    }
+    .choice-btn:hover { transform:scale(1.05); }
+
+    #feedback { margin-top:18px; font-size:22px; font-weight:800; }
+    #hud { margin-top:10px; font-size:18px; font-weight:600; }
+
+    #nextBtn {
+        margin-top:18px; padding:12px 20px;
+        font-size:20px; border:none;
+        border-radius:12px; background:#1E90FF;
+        color:white; cursor:pointer; display:none;
+    }
+
+    .back {
+        margin-top:18px; display:inline-block;
+        padding:12px 18px; background:#ff4f69;
+        color:white; border-radius:10px;
+        text-decoration:none; font-weight:700;
+    }
+</style>
+</head>
+<body>
+
+<div class="card">
+
+    <h1>Medium – Days & Months (Round 3)</h1>
+
+    <div id="hud">⏳ Oras: <span id="time">15</span>s • ❌ Mali: <span id="mist">0</span>/3</div>
+
+    <div id="question">Loading…</div>
+
+    <div class="choices" id="choices"></div>
+
+    <div id="feedback"></div>
+
+    <button id="nextBtn" onclick="next()">Next</button>
+    <br>
+    <a class="back" href="mediumdays.html">← Back</a>
+</div>
+
+<script>
+function speak(t){
+    const u=new SpeechSynthesisUtterance(t);
+    u.lang="tl-PH"; u.rate=1;
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+}
+
+const questions = [
+    {
+        q:"Kung ang New Year ay January 1, anong buwan ang kasunod?",
+        a:"February",
+        c:["February","March","December","April"]
+    },
+    {
+        q:"Aling araw ang ika-3 araw ng weekend?",
+        a:"Walang 3rd day",
+        c:["Sabado","Linggo","Walang 3rd day","Biyernes"]
+    },
+    {
+        q:"Ilang buwan ang may higit sa 29 days?",
+        a:"12",
+        c:["11","9","12","6"]
+    },
+    {
+        q:"Kung ang Pasko ay December 25, anong buwan ang isang linggo pagkatapos nito?",
+        a:"December pa rin",
+        c:["January","December pa rin","February","November"]
+    },
+    {
+        q:"Anong araw ang 2 araw bago ang Lunes?",
+        a:"Sabado",
+        c:["Biyernes","Sabado","Linggo","Miyerkules"]
+    },
+    {
+        q:"Anong buwan ang nasa pagitan ng October at December?",
+        a:"November",
+        c:["September","November","August","January"]
+    },
+    {
+        q:"Kung ngayon ay Huwebes, ilang araw bago maging Lunes?",
+        a:"4",
+        c:["3","5","4","6"]
+    },
+    {
+        q:"Alin dito ang buwan ng tag-init sa Pilipinas?",
+        a:"April",
+        c:["November","January","April","September"]
+    },
+    {
+        q:"Anong araw ang sumunod sa Miyerkules?",
+        a:"Huwebes",
+        c:["Martes","LINGGO","Huwebes","Biyernes"]
+    },
+    {
+        q:"Ilang buwan ang may salitang 'ber' sa dulo?",
+        a:"4",
+        c:["3","5","2","4"]
+    }
+];
+
+let index = 0, mistakes = 0, time = 15, timer;
+
+function load(){
+    let q = questions[index];
+    document.getElementById("question").textContent = q.q;
+    speak(q.q);
+
+    let shuf=[...q.c].sort(()=>Math.random()-0.5);
+    const box=document.getElementById("choices");
+    box.innerHTML="";
+
+    shuf.forEach(op=>{
+        const b=document.createElement("button");
+        b.className="choice-btn";
+        b.textContent=op;
+        b.onclick=()=>select(op,q.a);
+        box.appendChild(b);
+    });
+
+    document.getElementById("feedback").textContent="";
+    document.getElementById("nextBtn").style.display="none";
+
+    time=15;
+    document.getElementById("time").textContent=time;
+    clearInterval(timer);
+    timer=setInterval(()=>{
+        time--;
+        document.getElementById("time").textContent=time;
+        if(time <= 0){
+            clearInterval(timer);
+            mistake("Ubos oras!");
+        }
+    },1000);
+}
+
+function select(sel,correct){
+    clearInterval(timer);
+    if(sel===correct){
+        feedback("Tama!","green");
+        index++;
+        document.getElementById("nextBtn").style.display="inline-block";
+    } else mistake("Mali!");
+}
+
+function mistake(msg){
+    mistakes++;
+    document.getElementById("mist").textContent = mistakes;
+    feedback(msg,"red"); speak(msg);
+    if(mistakes >= 3){
+        setTimeout(()=>location.href="mediumdays.html",1200);
+    } else {
+        document.getElementById("nextBtn").style.display="inline-block";
+    }
+}
+
+function feedback(m,c){
+    const f=document.getElementById("feedback");
+    f.textContent=m; f.style.color=c;
+}
+
+function next(){
+    if(index >= questions.length){
+        alert("Round Complete!");
+        location.href="mediumdays.html";
+        return;
+    }
+    load();
+}
+
+load();
+</script>
+
+</body>
+</html>

@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Animals — Medium • Round 1</title>
+
+<style>
+*{ box-sizing:border-box; font-family:Poppins,Arial; }
+
+body{
+  margin:0; padding:0;
+  background:linear-gradient(135deg,#7DECB1,#B5FFFC);
+  min-height:100vh;
+  display:flex; flex-direction:column;
+  align-items:center; text-align:center;
+  padding:20px;
+}
+
+.back{
+  position:fixed; left:14px; top:14px;
+  background:#69c6ff; padding:10px 16px;
+  border-radius:10px; text-decoration:none;
+  color:#032a47; font-weight:800;
+}
+
+h1{
+  font-size:38px; font-weight:900;
+  color:#003366; margin:10px 0 6px;
+}
+
+.meta{
+  font-size:17px; font-weight:600;
+  display:flex; gap:18px;
+  justify-content:center;
+  margin-bottom:10px;
+}
+
+.instruction{
+  margin-top:10px;
+  font-size:23px;
+  font-weight:700;
+  color:#033;
+}
+
+.emoji{
+  font-size:120px;
+  margin:15px 0 20px;
+}
+
+.row{
+  display:flex;
+  justify-content:center;
+  gap:22px;
+  flex-wrap:wrap;
+  max-width:900px;
+}
+
+.box{
+  width:180px;
+  height:180px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  background:#fff;
+  border-radius:18px;
+  cursor:pointer;
+  box-shadow:0 12px 24px rgba(0,0,0,.18);
+  font-size:32px;
+  font-weight:800;
+  transition:transform .12s;
+}
+.box:hover{ transform:scale(1.05); }
+
+.feedback{
+  height:36px;
+  margin-top:16px;
+  font-size:22px;
+  font-weight:800;
+}
+
+#nextBtn{
+  display:none;
+  margin-top:14px;
+  padding:12px 24px;
+  border:none; border-radius:14px;
+  background:#1E90FF; color:white;
+  font-size:20px; font-weight:700;
+  cursor:pointer;
+}
+</style>
+</head>
+
+<body>
+
+<a class="back" href="mediumanimals.html">← Back</a>
+
+<h1>Animals — Medium • Round 1</h1>
+
+<div class="meta">
+  <div id="progressLabel">Item 1 of 10</div>
+  <div id="timerDiv">⏳ 15s</div>
+  <div id="scoreDiv">Score: 0</div>
+  <div id="mistakesDiv">Mistakes: 0 / 3</div>
+</div>
+
+<div class="instruction">Anong hayop ito?</div>
+
+<div id="emojiBox" class="emoji">🐶</div>
+
+<div class="row" id="row"></div>
+
+<div id="feedback" class="feedback"></div>
+
+<button id="nextBtn">Next</button>
+
+<script>
+/* CONFIG */
+const TIME_LIMIT = 15;
+const MAX_MISTAKES = 3;
+const TOTAL = 10;
+
+const items = [
+  { emoji:"🐱", answer:"Cat" },
+  { emoji:"🐶", answer:"Dog" },
+  { emoji:"🐘", answer:"Elephant" },
+  { emoji:"🐅", answer:"Tiger" },
+  { emoji:"🐄", answer:"Cow" },
+  { emoji:"🐰", answer:"Rabbit" },
+  { emoji:"🐒", answer:"Monkey" },
+  { emoji:"🐟", answer:"Fish" },
+  { emoji:"🐦", answer:"Bird" },
+  { emoji:"🐸", answer:"Frog" }
+];
+
+const wrongPool = [
+  "Goat","Pig","Shark","Sheep","Wolf",
+  "Camel","Crab","Duck","Snake","Lion",
+  "Zebra","Panda","Owl","Fox","Koala"
+];
+
+let index=0, score=0, mistakes=0;
+let timeLeft = TIME_LIMIT;
+let timer = null;
+let correctAnswer = "";
+
+const emojiBox = document.getElementById("emojiBox");
+const row = document.getElementById("row");
+const feedback = document.getElementById("feedback");
+const nextBtn = document.getElementById("nextBtn");
+const timerDiv = document.getElementById("timerDiv");
+const scoreDiv = document.getElementById("scoreDiv");
+const mistakesDiv = document.getElementById("mistakesDiv");
+const progressLabel = document.getElementById("progressLabel");
+
+/* SPEAK */
+function speak(t){
+  const u = new SpeechSynthesisUtterance(t);
+  u.lang = "tl-PH";
+  u.rate = 1;
+  speechSynthesis.cancel();
+  speechSynthesis.speak(u);
+}
+
+/* TIMER */
+function startTimer(){
+  clearInterval(timer);
+  timeLeft = TIME_LIMIT;
+  timerDiv.textContent = `⏳ ${timeLeft}s`;
+
+  timer = setInterval(()=>{
+    timeLeft--;
+    timerDiv.textContent = `⏳ ${timeLeft}s`;
+    if(timeLeft <= 0){
+      clearInterval(timer);
+      handleWrong("Time's up");
+    }
+  },1000);
+}
+
+/* LOAD ITEM */
+function loadItem(){
+  const item = items[index];
+
+  progressLabel.textContent = `Item ${index+1} of ${TOTAL}`;
+  emojiBox.textContent = item.emoji;
+  correctAnswer = item.answer;
+
+  row.innerHTML = "";
+  feedback.textContent = "";
+  nextBtn.style.display = "none";
+
+  // pick wrong answers
+  let wrongs = [];
+  while(wrongs.length < 3){
+    let w = wrongPool[Math.floor(Math.random()*wrongPool.length)];
+    if(w !== item.answer && !wrongs.includes(w)) wrongs.push(w);
+  }
+
+  let opts = [...wrongs, item.answer].sort(()=>Math.random()-0.5);
+
+  opts.forEach(opt=>{
+    let b=document.createElement("div");
+    b.className="box";
+    b.textContent=opt;
+    b.onclick=()=>checkAnswer(opt);
+    row.appendChild(b);
+  });
+
+  speak("Anong hayop ito?");
+  startTimer();
+}
+
+/* CHECK */
+function checkAnswer(choice){
+  clearInterval(timer);
+  if(choice === correctAnswer){
+    score++;
+    feedback.style.color = "green";
+    feedback.textContent = "Tama!";
+    speak("Tama!");
+    scoreDiv.textContent = `Score: ${score}`;
+  } else {
+    handleWrong("Mali");
+    return;
+  }
+  nextBtn.style.display = "inline-block";
+}
+
+/* WRONG */
+function handleWrong(msg){
+  mistakes++;
+  mistakesDiv.textContent = `Mistakes: ${mistakes} / ${MAX_MISTAKES}`;
+  feedback.style.color = "red";
+  feedback.textContent = "Mali!";
+  speak("Mali, subukan muli.");
+
+  if(mistakes >= MAX_MISTAKES){
+    endGame();
+  } else {
+    nextBtn.style.display = "inline-block";
+  }
+}
+
+/* NEXT */
+nextBtn.onclick = ()=>{
+  index++;
+  if(index >= TOTAL || mistakes >= MAX_MISTAKES){
+    endGame();
+  } else {
+    loadItem();
+  }
+};
+
+/* END GAME */
+function endGame(){
+  clearInterval(timer);
+  speak(`Tapos na! Score mo ${score} sa ${TOTAL}.`);
+
+  let prog = JSON.parse(localStorage.getItem("animalProgress")) || {
+    medium:{r1:false,r2:false,r3:false}
+  };
+
+  prog.medium.r1 = true;
+  localStorage.setItem("animalProgress", JSON.stringify(prog));
+
+  setTimeout(()=>location.href="mediumanimals.html", 900);
+}
+
+/* INIT */
+scoreDiv.textContent = `Score: ${score}`;
+mistakesDiv.textContent = `Mistakes: ${mistakes} / ${MAX_MISTAKES}`;
+loadItem();
+</script>
+
+</body>
+</html>

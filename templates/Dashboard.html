@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Student Dashboard</title>
+
+  <style>
+    html, body { margin: 0; padding: 0; }
+
+    body {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      background: #ffffff;
+      overflow-x: hidden;
+      position: relative;
+    }
+
+    body::before,
+    body::after {
+      content: '';
+      position: absolute;
+      border-radius: 50%;
+      opacity: 0.45;
+      z-index: 0;
+    }
+
+    body::before {
+      width: 600px;
+      height: 600px;
+      background: #1E90FF;
+      top: -150px;
+      left: -200px;
+    }
+    body::after {
+      width: 650px;
+      height: 650px;
+      background: #1E90FF;
+      bottom: -200px;
+      right: -250px;
+    }
+
+    .navbar {
+      position: relative;
+      z-index: 10;
+      width: 100%;
+      height: 110px;
+      background: #1E90FF;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 5px 40px;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.15);
+    }
+
+    .navbar .logo {
+      height: 90px;
+      width: auto;
+    }
+
+    .navbar ul {
+      list-style: none;
+      display: flex;
+      gap: 40px;
+      margin: 0;
+      padding-right: 40px;
+      align-items: center;
+    }
+
+    .navbar ul li a {
+      color: white;
+      text-decoration: none;
+      font-size: 20px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    .navbar ul li a:hover {
+      text-decoration: underline;
+    }
+
+    .Games {
+      margin-top: 30px;
+      margin-bottom: -40px;
+      z-index: 2;
+    }
+
+    .container {
+      z-index: 2;
+      position: relative;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 20px;
+      padding: 40px;
+      max-width: 1200px;
+    }
+
+    .card {
+      background-color: #e6f0ff;
+      border-radius: 12px;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.15);
+      overflow: hidden;
+      width: 220px;
+      height: 250px;
+      transition: 0.2s ease-in-out;
+      cursor: pointer;
+    }
+
+    .card:hover { transform: scale(1.04); }
+
+    .card img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .card-box h3 {
+      margin-top: 8px;
+      color: #003366;
+      font-size: 18px;
+      text-align: center;
+      font-weight: bold;
+    }
+
+    .profile-modal {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 420px;
+      background: white;
+      border-radius: 16px;
+      padding: 25px 30px;
+      box-shadow: 0 8px 30px rgba(0,0,0,0.25);
+      display: none;
+      z-index: 9999;
+      animation: fadeIn 0.25s ease-out;
+      text-align: center;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translate(-50%, -45%); }
+      to   { opacity: 1; transform: translate(-50%, -50%); }
+    }
+
+    .profile-modal img {
+      width: 130px;
+      height: 130px;
+      border-radius: 50%;
+      border: 4px solid #1E90FF;
+      object-fit: cover;
+      margin-bottom: 10px;
+    }
+
+    .profile-title {
+      font-size: 22px;
+      font-weight: bold;
+      margin-bottom: 10px;
+    }
+
+    .info-label {
+      font-weight: bold;
+      font-size: 15px;
+      color: #1E90FF;
+      margin-top: 10px;
+    }
+
+    .profile-close {
+      margin-top: 20px;
+      padding: 10px 20px;
+      background: #1E90FF;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 16px;
+    }
+
+    .profile-close:hover { background: #006edc; }
+  </style>
+</head>
+
+<body>
+
+  <div class="navbar">
+    <a href="{{ url_for('Dashboard') }}">
+      <img src="{{ url_for('static', filename='logo.png') }}" class="logo">
+    </a>
+
+    <ul>
+      <li><a onclick="openProfile()">Profile</a></li>
+      <li><a href="#">About</a></li>
+      <li><a href="#">Contact</a></li>
+      <li><a href="{{ url_for('logout') }}">Logout</a></li>
+    </ul>
+  </div>
+
+  <div class="Games">
+    <img src="{{ url_for('static', filename='Games.png') }}">
+  </div>
+
+  <div class="container">
+
+    {% for game, img, route in [
+      ('Colors','colors.png','colors_main'),
+      ('Shapes','shapes.png','shapes_main'),
+      ('Letters','letters.png','letters_main'),
+      ('Animals','animals.png','animals_main'),
+      ('Fruits & Vegetables','fruitsveg.png','fruitsveg_main'),
+      ('Days & Months','daysmonth.png','daysmonths_main'),
+      ('Seasons & Weather','seasonsweather.png','weather_main'),
+      ('Opposites','opposites.png','opposites_main'),
+      ('Numbers','numbers.png','numbers_main'),
+      ('Body Parts','bodyparts.png','bodyparts_main'),
+    ] %}
+
+    <div class="card-box">
+      <a href="{{ url_for(route) }}">
+        <div class="card">
+          <img src="{{ url_for('static', filename=img) }}">
+        </div>
+      </a>
+      <h3>{{ game }}</h3>
+    </div>
+
+    {% endfor %}
+  </div>
+
+  <div id="profileModal" class="profile-modal">
+
+    <img src="{% if student.profile_image %}
+      {{ url_for('static', filename='uploads/student_profiles/' ~ student.profile_image) }}
+    {% else %}
+      {{ url_for('static', filename='uploads/default_student.png') }}
+    {% endif %}" />
+
+    <div class="profile-title">
+      {{ student.first_name }} {{ student.last_name }}
+    </div>
+
+    <div>{{ student.gender }} • {{ student.age }} years old</div>
+
+    <div class="info-label">Address:</div>
+    <div>{{ student.street }} {{ student.barangay }}</div>
+
+    <div class="info-label">Mother:</div>
+    <div>{{ student.mother_first_name }} {{ student.mother_last_name }} ({{ student.mother_occupation }})</div>
+
+    <div class="info-label">Father:</div>
+    <div>{{ student.father_first_name }} {{ student.father_last_name }} ({{ student.father_occupation }})</div>
+
+    {% if student.guardian_first_name %}
+    <div class="info-label">Guardian:</div>
+    <div>{{ student.guardian_first_name }} {{ student.guardian_last_name }} — {{ student.guardian_occupation }}</div>
+    {% endif %}
+
+    <button class="profile-close" onclick="closeProfile()">Close</button>
+  </div>
+
+  <script>
+    function openProfile() {
+      document.getElementById("profileModal").style.display = "block";
+    }
+    function closeProfile() {
+      document.getElementById("profileModal").style.display = "none";
+    }
+  </script>
+
+</body>
+</html>

@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Shapes — Medium Round 2</title>
+
+<style>
+*{box-sizing:border-box;font-family:Poppins,Arial;}
+body{
+  margin:0;padding:0;
+  background:linear-gradient(135deg,#7DECB1,#B5FFFC);
+  min-height:100vh;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;text-align:center;padding:18px;
+}
+
+.back{
+  position:fixed;left:14px;top:14px;background:#69c6ff;
+  padding:10px 14px;border-radius:12px;text-decoration:none;
+  color:#032a47;font-weight:800;box-shadow:0 6px 12px rgba(0,0,0,.12)
+}
+
+.title{
+  font-size:32px;font-weight:900;color:#033;margin-top:6px;
+}
+
+.meta{
+  display:flex;gap:20px;justify-content:center;margin-top:6px;
+  font-weight:700;font-size:18px;
+}
+
+.instruction{
+  margin-top:16px;font-size:22px;font-weight:800;color:#033;
+}
+
+.grid{
+  display:grid;
+  grid-template-columns:repeat(3,200px);
+  grid-auto-rows:200px;
+  gap:18px;margin-top:24px;justify-content:center;
+}
+
+.cell{
+  width:200px;height:200px;background:white;border-radius:16px;
+  display:flex;align-items:center;justify-content:center;
+  font-size:78px;cursor:pointer;
+  box-shadow:0 10px 20px rgba(0,0,0,.18);
+  transition:transform .12s;
+}
+.cell:hover{transform:scale(1.05);}
+
+.feedback{
+  margin-top:20px;font-size:22px;font-weight:900;min-height:40px;
+}
+
+.controls{margin-top:20px;}
+.btn{
+  padding:12px 26px;font-size:20px;font-weight:800;
+  border:none;border-radius:14px;cursor:pointer;display:none;
+}
+#nextBtn{background:#1E90FF;color:white;}
+#exitBtn{background:#FF4E4E;color:white;}
+
+.note{
+  margin-top:18px;font-size:16px;font-weight:600;color:#033;
+}
+
+.endContainer{
+  margin-top:30px;text-align:center;
+}
+.endTitle{
+  font-size:34px;font-weight:900;color:#033;
+}
+.endSub{
+  font-size:26px;font-weight:800;margin-top:8px;color:#044;
+}
+.scoreBox{
+  margin-top:16px;font-size:22px;line-height:1.5;font-weight:700;color:#022;
+}
+</style>
+</head>
+
+<body>
+
+<a class="back" href="/shapes/mediumshapes">← Back</a>
+
+<div class="title">Medium — Round 2</div>
+
+<div class="meta">
+  <div id="progressLabel">Item 1 of 10</div>
+  <div id="timerDiv">⏳ 12s</div>
+  <div id="scoreDiv">Score: 0</div>
+  <div id="mistakesDiv">Mistakes: 0 / 2</div>
+</div>
+
+<div class="instruction" id="instruction">Hanapin ang hugis ...</div>
+
+<div class="grid" id="grid"></div>
+
+<div class="feedback" id="feedback"></div>
+
+<div class="controls">
+  <button id="nextBtn" class="btn">Next</button>
+  <button id="exitBtn" class="btn">Exit</button>
+</div>
+
+<div class="note">Round 2 — mas mahirap ng kaunti!</div>
+
+<script>
+/* Ensure Save Exists */
+function fixShapesSave(){
+  const def={
+    easy:{r1:false,r2:false,r3:false},
+    medium:{r1:false,r2:false,r3:false},
+    hard:{r1:false,r2:false,r3:false},
+    extreme:{r1:false,r2:false,r3:false}
+  };
+  let saved=null;
+  try{ saved=JSON.parse(localStorage.getItem("shapesProgress")); }catch(e){}
+  if(!saved){ localStorage.setItem("shapesProgress",JSON.stringify(def)); return def; }
+  return saved;
+}
+fixShapesSave();
+
+/* GAME SETTINGS */
+const TIME_LIMIT=12;
+const MAX_MISTAKES=2;
+const TOTAL=10;
+
+/* SHAPES Round 2 */
+const SHAPES=[
+  {name:"WHITE CIRCLE",emoji:"⚪"},
+  {name:"BLACK SQUARE",emoji:"⬛"},
+  {name:"RED TRIANGLE",emoji:"🔺"},
+  {name:"STAR",emoji:"⭐"},
+  {name:"BLUE DIAMOND",emoji:"🔷"},
+  {name:"ORANGE DIAMOND",emoji:"🔶"},
+  {name:"HEXAGON",emoji:"⬣"},
+  {name:"CROSS",emoji:"✚"},
+  {name:"HEART",emoji:"❤"},
+  {name:"CLOUD",emoji:"☁️"},
+  {name:"MOON",emoji:"🌙"},
+  {name:"ARROW",emoji:"➡️"},
+  {name:"PARALLELOGRAM",emoji:"▰"},
+  {name:"RHOMBUS",emoji:"♦️"}
+];
+
+let index=0,score=0,mistakes=0;
+let timer=null,timeLeft=TIME_LIMIT,targetName="";
+
+const grid=document.getElementById("grid");
+const progressLabel=document.getElementById("progressLabel");
+const timerDiv=document.getElementById("timerDiv");
+const scoreDiv=document.getElementById("scoreDiv");
+const mistakesDiv=document.getElementById("mistakesDiv");
+const inst=document.getElementById("instruction");
+const feedback=document.getElementById("feedback");
+const nextBtn=document.getElementById("nextBtn");
+const exitBtn=document.getElementById("exitBtn");
+
+function speak(t){
+  try{
+    let u=new SpeechSynthesisUtterance(t);
+    u.lang="tl-PH";u.rate=.95;u.pitch=1.2;
+    speechSynthesis.cancel();speechSynthesis.speak(u);
+  }catch(e){}
+}
+
+function startTimer(){
+  clearInterval(timer);
+  timeLeft=TIME_LIMIT;
+  timerDiv.textContent=`⏳ ${timeLeft}s`;
+
+  timer=setInterval(()=>{
+    timeLeft--;
+    timerDiv.textContent=`⏳ ${timeLeft}s`;
+    if(timeLeft<=0){
+      clearInterval(timer);
+      onWrong("Ubos na ang oras!");
+    }
+  },1000);
+}
+
+function pickN(arr,n){
+  let copy=arr.slice(),out=[];
+  for(let i=0;i<n;i++){
+    let r=Math.floor(Math.random()*copy.length);
+    out.push(copy.splice(r,1)[0]);
+  }
+  return out;
+}
+
+/* LOAD NEW QUESTION */
+function loadItem(){
+  clearInterval(timer);
+  feedback.textContent="";
+  nextBtn.style.display="none";
+  exitBtn.style.display="none";
+
+  progressLabel.textContent=`Item ${index+1} of ${TOTAL}`;
+  scoreDiv.textContent=`Score: ${score}`;
+  mistakesDiv.textContent=`Mistakes: ${mistakes} / ${MAX_MISTAKES}`;
+
+  const chosen=SHAPES[Math.floor(Math.random()*SHAPES.length)];
+  targetName=chosen.name;
+
+  inst.textContent=`Hanapin ang hugis ${targetName.toLowerCase()}`;
+  speak(`Hanapin ang hugis ${targetName}`);
+
+  let wrong=SHAPES.filter(s=>s.name!==chosen.name);
+  let choices=pickN(wrong,8);
+  choices.push(chosen);
+  choices.sort(()=>Math.random()-.5);
+
+  grid.innerHTML="";
+  choices.forEach(opt=>{
+    let b=document.createElement("div");
+    b.className="cell";
+    b.textContent=opt.emoji;
+    b.onclick=()=>onChoose(opt.name);
+    grid.appendChild(b);
+  });
+
+  startTimer();
+}
+
+function disableGrid(){
+  document.querySelectorAll(".cell").forEach(el=>{
+    el.style.pointerEvents="none";
+    el.style.opacity=".6";
+  });
+}
+
+function onChoose(name){
+  clearInterval(timer);
+  if(name===targetName){
+    score++;
+    feedback.style.color="green";
+    feedback.textContent="Tama!";
+    speak("Tama!");
+    disableGrid();
+    nextBtn.style.display="inline-block";
+  } else {
+    onWrong("Mali!");
+  }
+}
+
+function onWrong(msg){
+  mistakes++;
+  mistakesDiv.textContent=`Mistakes: ${mistakes} / ${MAX_MISTAKES}`;
+  feedback.style.color="red";
+  feedback.textContent=msg;
+  speak("Mali!");
+
+  disableGrid();
+
+  if(mistakes>=MAX_MISTAKES){
+    setTimeout(()=>endEarly(),700);
+  } else {
+    nextBtn.style.display="inline-block";
+  }
+}
+
+nextBtn.onclick=()=>{
+  index++;
+  if(index>=TOTAL) endRound();
+  else loadItem();
+};
+
+/* END ROUND SUCCESS */
+function endRound(){
+  clearInterval(timer);
+  grid.innerHTML="";
+  inst.textContent="";
+
+  feedback.innerHTML = `
+    <div class="endContainer">
+      <div class="endTitle">🎉 Congratulations! 🎉</div>
+      <div class="endSub">Natapos mo ang Medium Round 2!</div>
+      <div class="scoreBox">
+        ⭐ Score: ${score} / 10 <br>
+        ❌ Mistakes: ${mistakes} / ${MAX_MISTAKES}
+      </div>
+    </div>
+  `;
+  feedback.style.color="green";
+
+  speak("Natapos mo ang Medium Round 2! Mahusay!");
+
+  let saved=JSON.parse(localStorage.getItem("shapesProgress"));
+  saved.medium.r2=true;
+  localStorage.setItem("shapesProgress",JSON.stringify(saved));
+
+  nextBtn.style.display="none";
+  exitBtn.textContent="Continue";
+  exitBtn.style.display="inline-block";
+  exitBtn.onclick=()=>location.href="/shapes/mediumshapes";
+}
+
+/* END EARLY FAIL */
+function endEarly(){
+  clearInterval(timer);
+  grid.innerHTML="";
+  inst.textContent="";
+
+  feedback.innerHTML = `
+    <div class="endContainer">
+      <div class="endTitle" style="color:red;">😢 Talo ka!</div>
+      <div class="endSub">Subukan mo ulit!</div>
+    </div>
+  `;
+  speak("Talo ka! Subukan mo ulit.");
+
+  nextBtn.style.display="none";
+  exitBtn.textContent="Back";
+  exitBtn.style.display="inline-block";
+  exitBtn.onclick=()=>location.href="/shapes/mediumshapes";
+}
+
+/* EXIT BUTTON */
+exitBtn.onclick=()=>location.href="/shapes/mediumshapes";
+
+/* Start Game */
+loadItem();
+</script>
+
+</body>
+</html>

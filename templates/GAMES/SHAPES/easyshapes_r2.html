@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Shapes — Easy Round 2</title>
+
+<style>
+*{box-sizing:border-box;font-family:Poppins,Arial;}
+body{
+  margin:0;
+  background:linear-gradient(135deg,#7DECB1,#B5FFFC);
+  min-height:100vh;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  text-align:center;
+  padding:20px;
+}
+
+h1{ font-size:38px;font-weight:900;color:#033;margin-bottom:5px; }
+.info{ font-size:20px;margin:4px;font-weight:600; }
+
+#shapeBox{
+  width:200px;height:200px;background:white;border-radius:20px;
+  display:flex;align-items:center;justify-content:center;
+  font-size:120px;margin-top:20px;box-shadow:0 6px 16px rgba(0,0,0,.25);
+}
+
+.choices{
+  margin-top:25px;display:flex;gap:18px;flex-wrap:wrap;justify-content:center;
+}
+
+.choice-btn{
+  width:200px;height:200px;background:#1E90FF;border:none;border-radius:20px;
+  color:white;font-size:22px;font-weight:800;cursor:pointer;
+  box-shadow:0 6px 16px rgba(0,0,0,.25);transition:.15s;
+}
+.choice-btn:hover{ transform:scale(1.05); }
+
+#feedback{ margin-top:15px;font-size:24px;font-weight:800;min-height:32px; }
+
+.navBtns{ margin-top:20px; }
+.btn{
+  padding:12px 24px;font-size:20px;border:none;border-radius:12px;
+  cursor:pointer;color:white;margin:6px;
+}
+#nextBtn{ background:#1E90FF;display:none; }
+#exitBtn{ background:#FF6B6B; }
+
+#backBtn{
+  position:fixed;left:14px;top:14px;background:#69c6ff;color:#032a47;
+  padding:10px 14px;font-size:18px;font-weight:800;border-radius:12px;
+  text-decoration:none;box-shadow:0 6px 12px rgba(0,0,0,.25);
+}
+</style>
+</head>
+
+<body>
+
+<!-- FIXED ROUTE -->
+<a id="backBtn" href="/shapes/easyshapes">← Back</a>
+
+<h1>Easy — Shapes (Round 2)</h1>
+<div class="info" id="roundText">Item 1 of 10</div>
+<div class="info" id="timerText">Time Left: 15</div>
+<div class="info" id="mistakeText">Mistakes: 0 / 3</div>
+
+<div id="shapeBox">◯</div>
+
+<div class="choices" id="choiceContainer"></div>
+
+<div id="feedback"></div>
+
+<div class="navBtns">
+  <button id="nextBtn" class="btn">Next</button>
+  <button id="exitBtn" class="btn">Exit</button>
+</div>
+
+<script>
+/* SAVE PROGRESS */
+function updateShapesProgress(level, roundKey){
+  const def = {
+    easy:{r1:false,r2:false,r3:false},
+    medium:{r1:false,r2:false,r3:false},
+    hard:{r1:false,r2:false,r3:false},
+    extreme:{r1:false,r2:false,r3:false}
+  };
+
+  let saved = JSON.parse(localStorage.getItem("shapesProgress")) || def;
+
+  saved[level][roundKey] = true;
+  localStorage.setItem("shapesProgress", JSON.stringify(saved));
+}
+
+/* SHAPES FOR ROUND 2 */
+const shapes = [
+  {emoji:"⭕", name:"HOLLOW CIRCLE"},
+  {emoji:"⬜", name:"WHITE SQUARE"},
+  {emoji:"🔻", name:"DOWN TRIANGLE"},
+  {emoji:"🟦", name:"BLUE SQUARE"},
+  {emoji:"🔹", name:"SMALL DIAMOND"},
+  {emoji:"🔸", name:"SMALL ORANGE DIAMOND"},
+  {emoji:"🟥", name:"RED SQUARE"},
+  {emoji:"🟪", name:"PURPLE SQUARE"},
+  {emoji:"🟩", name:"GREEN SQUARE"},
+  {emoji:"🟨", name:"YELLOW SQUARE"}
+];
+
+let index=0, mistakes=0, timer=15, interval;
+
+function speak(t){
+  try{ let u=new SpeechSynthesisUtterance(t);u.lang="tl-PH";u.rate=0.95;speechSynthesis.cancel();speechSynthesis.speak(u);}catch(e){}
+}
+
+function startTimer(){
+  timer=15;
+  timerText.textContent="Time Left: "+timer;
+
+  interval=setInterval(()=>{
+    timer--;
+    timerText.textContent="Time Left: "+timer;
+
+    if(timer<=0){
+      clearInterval(interval);
+      mistakes++;
+      mistakeText.textContent=`Mistakes: ${mistakes} / 3`;
+      feedback.style.color="red";
+      feedback.textContent="Naubos ang oras!";
+      speak("Naubos ang oras!");
+      disableChoices();
+      if(mistakes>=3) endRound(false);
+      else nextBtn.style.display="inline-block";
+    }
+  },1000);
+}
+
+function loadShape(){
+  clearInterval(interval);
+
+  const item = shapes[index];
+  shapeBox.textContent = item.emoji;
+
+  roundText.textContent = `Item ${index+1} of 10`;
+  nextBtn.style.display = "none";
+  feedback.textContent = "";
+
+  const wrong = shapes.filter(x=>x.name!==item.name).sort(()=>Math.random()-0.5).slice(0,3);
+  const opts = [item.name, ...wrong.map(w=>w.name)].sort(()=>Math.random()-0.5);
+
+  choiceContainer.innerHTML = "";
+
+  opts.forEach(opt=>{
+    let btn=document.createElement("button");
+    btn.className="choice-btn";
+    btn.textContent=opt;
+
+    btn.onclick=()=>{
+      if(opt===item.name){
+        feedback.style.color="green";
+        feedback.textContent="Tama!";
+        speak("Tama!");
+        clearInterval(interval);
+        disableChoices();
+        nextBtn.style.display="inline-block";
+      }else{
+        mistakes++;
+        mistakeText.textContent=`Mistakes: ${mistakes} / 3`;
+        feedback.style.color="red";
+        feedback.textContent="Mali!";
+        speak("Mali!");
+        if(mistakes>=3) endRound(false);
+      }
+    };
+
+    choiceContainer.appendChild(btn);
+  });
+
+  speak("Ano ang pangalan ng shape na ito?");
+  startTimer();
+}
+
+function disableChoices(){
+  document.querySelectorAll(".choice-btn").forEach(b=>{
+    b.disabled=true;
+    b.style.opacity=".5";
+  });
+}
+
+nextBtn.onclick=()=>{
+  index++;
+  if(index>=10) endRound(true);
+  else loadShape();
+};
+
+exitBtn.onclick=()=>{ location.href="/shapes/easyshapes"; };
+
+/* ---------------------------- END SCREEN ---------------------------- */
+function endRound(win){
+  clearInterval(interval);
+  choiceContainer.innerHTML="";
+
+  let score = 10 - mistakes; // SCORE CALCULATION
+
+  if(win){
+    shapeBox.textContent="🎉";
+    feedback.style.color="green";
+
+    feedback.innerHTML = `
+      <div style="font-size:26px; font-weight:900;">Natapos mo ang Round 2!</div>
+      <div style="margin-top:8px; font-size:22px;">
+        ⭐ Score: ${score} / 10<br>
+        ❌ Mistakes: ${mistakes} / 3
+      </div>
+    `;
+
+    speak("Natapos mo ang Round 2!");
+
+    updateShapesProgress("easy","r2");
+
+    nextBtn.style.display="none";
+    exitBtn.textContent="Continue";
+    exitBtn.onclick=()=>location.href="/shapes/easyshapes";
+
+  } else {
+    shapeBox.textContent="❌";
+    feedback.style.color="red";
+
+    feedback.innerHTML = `
+      <div style="font-size:26px; font-weight:900;">Talo ka! Subukan ulit!</div>
+      <div style="margin-top:8px; font-size:22px;">
+        ⭐ Score: ${score} / 10<br>
+        ❌ Mistakes: ${mistakes} / 3
+      </div>
+    `;
+
+    speak("Talo ka!");
+    nextBtn.style.display="none";
+  }
+}
+
+loadShape();
+</script>
+
+</body>
+</html>

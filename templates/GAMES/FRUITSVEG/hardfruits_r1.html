@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hard Fruits – Round 1</title>
+
+<style>
+    :root { --accent:#E63946; }
+
+    body{
+        margin:0;
+        padding-top:36px;
+        font-family:Poppins,Arial;
+        background:linear-gradient(135deg,#7DECB1,#B5FFFC);
+        text-align:center;
+        color:#033;
+    }
+
+    h1{ font-size:32px; margin:6px 0; }
+
+    #hud{
+        display:flex;
+        justify-content:center;
+        gap:20px;
+        font-weight:700;
+        margin-top:6px;
+    }
+
+    .emoji-box{
+        font-size:120px;
+        margin:25px auto;
+    }
+
+    .choices{
+        display:grid;
+        grid-template-columns:1fr 1fr;
+        gap:14px;
+        width:90%;
+        max-width:480px;
+        margin:0 auto;
+    }
+
+    .choice{
+        height:70px;
+        border-radius:12px;
+        border:none;
+        font-size:20px;
+        font-weight:800;
+        cursor:pointer;
+        background:white;
+        color:#033;
+        box-shadow:0 4px 10px rgba(0,0,0,0.15);
+        transition:.15s;
+    }
+
+    .choice:hover{ transform:scale(1.05); }
+
+    #feedback{
+        margin-top:14px;
+        font-size:22px;
+        font-weight:800;
+        min-height:28px;
+    }
+
+    .controls{
+        margin-top:20px;
+        display:flex;
+        justify-content:center;
+        gap:14px;
+    }
+
+    .btn{
+        padding:12px 22px;
+        border-radius:12px;
+        border:none;
+        font-weight:800;
+        cursor:pointer;
+        font-size:18px;
+    }
+
+    .ghost{
+        background:#69c6ff;
+        color:#032a47;
+    }
+
+    .primary{
+        background:var(--accent);
+        color:white;
+        display:none;
+    }
+</style>
+</head>
+
+<body>
+
+<h1>HARD — Fruits & Vegetables • R1</h1>
+
+<div id="hud">
+    <div id="timer">⏱️ 10s</div>
+    <div id="score">⭐ 0</div>
+    <div id="mistakes">❌ 0 / 1</div>
+</div>
+
+<div class="emoji-box" id="emoji">🍎</div>
+
+<div class="choices" id="choices"></div>
+
+<div id="feedback"></div>
+
+<div class="controls">
+    <button class="btn ghost" onclick="location.href='hardfruits.html'">BACK</button>
+    <button class="btn primary" id="nextBtn">Next</button>
+</div>
+
+<script>
+/* HARD FRUITS – ROUND 1 */
+
+const ROUND_KEY = "hardfruits_r1";
+const TIME_LIMIT = 10;
+const MAX_MISTAKES = 1;
+
+const items = [
+  { emoji:"🍒", answer:"Cherry" },
+  { emoji:"🍑", answer:"Peach" },
+  { emoji:"🥝", answer:"Kiwi" },
+  { emoji:"🍏", answer:"Green Apple" },
+  { emoji:"🫐", answer:"Blueberry" },
+  { emoji:"🥕", answer:"Carrot" },
+  { emoji:"🥦", answer:"Broccoli" },
+  { emoji:"🌶️", answer:"Chili Pepper" },
+  { emoji:"🥔", answer:"Potato" },
+  { emoji:"🍋", answer:"Lemon" }
+];
+
+const wrongPool = [
+  "Strawberry","Raspberry","Apple","Pear","Mango","Banana","Grapes","Cucumber",
+  "Zucchini","Lettuce","Celery","Onion","Garlic","Pumpkin","Tomato","Lime",
+  "Radish","Spinach","Cabbage","Cauliflower"
+];
+
+let index = 0;
+let score = 0;
+let mistakes = 0;
+let timeLeft = TIME_LIMIT;
+let timer = null;
+
+const emojiBox = document.getElementById("emoji");
+const choicesDiv = document.getElementById("choices");
+const timerBox = document.getElementById("timer");
+const scoreBox = document.getElementById("score");
+const mistakesBox = document.getElementById("mistakes");
+const feedback = document.getElementById("feedback");
+const nextBtn = document.getElementById("nextBtn");
+
+function speak(t){
+    const u = new SpeechSynthesisUtterance(t);
+    u.lang = "tl-PH";
+    u.rate = 1;
+    speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+}
+
+function startTimer(){
+    clearInterval(timer);
+    timeLeft = TIME_LIMIT;
+    timerBox.textContent = `⏱️ ${timeLeft}s`;
+    timer = setInterval(()=>{
+        timeLeft--;
+        timerBox.textContent = `⏱️ ${timeLeft}s`;
+        if(timeLeft <= 0){
+            clearInterval(timer);
+            handleMistake("Time's up!");
+        }
+    },1000);
+}
+
+function loadItem(){
+    nextBtn.style.display = "none";
+    feedback.textContent = "";
+    const it = items[index];
+
+    emojiBox.textContent = it.emoji;
+    speak("Piliin ang tamang sagot.");
+
+    // generate wrong choices
+    let wrong = [];
+    while(wrong.length < 3){
+        let w = wrongPool[Math.floor(Math.random()*wrongPool.length)];
+        if(w !== it.answer && !wrong.includes(w)) wrong.push(w);
+    }
+
+    let opts = [...wrong, it.answer].sort(()=>Math.random()-0.5);
+
+    choicesDiv.innerHTML = "";
+    opts.forEach(opt=>{
+        const b = document.createElement("button");
+        b.className = "choice";
+        b.textContent = opt;
+        b.onclick = ()=>choose(opt);
+        choicesDiv.appendChild(b);
+    });
+
+    startTimer();
+}
+
+function choose(sel){
+    clearInterval(timer);
+    const correct = items[index].answer;
+
+    if(sel === correct){
+        score++;
+        scoreBox.textContent = `⭐ ${score}`;
+        feedback.textContent = "Tama!";
+        feedback.style.color = "green";
+        speak("Tama!");
+        index++;
+        if(index >= items.length){
+            finishRound();
+        } else {
+            nextBtn.style.display = "inline-block";
+        }
+    } else {
+        handleMistake("Mali!");
+    }
+}
+
+function handleMistake(msg){
+    mistakes++;
+    mistakesBox.textContent = `❌ ${mistakes} / ${MAX_MISTAKES}`;
+    feedback.textContent = msg;
+    feedback.style.color = "red";
+    speak(msg);
+    nextBtn.style.display = "inline-block";
+
+    if(mistakes > MAX_MISTAKES){
+        feedback.textContent = "Talo! Subukan muli.";
+        nextBtn.style.display = "inline-block";
+        // do not save progress
+    }
+}
+
+nextBtn.onclick = ()=> loadItem();
+
+function finishRound(){
+    localStorage.setItem(ROUND_KEY,"done");
+    alert("Great job! Hard Fruits Round 1 complete!");
+    location.href = "hardfruits.html";
+}
+
+loadItem();
+</script>
+
+</body>
+</html>

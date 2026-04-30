@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Hard — Colors Round 2</title>
+
+<style>
+*{box-sizing:border-box;font-family:Poppins,Arial;}
+body{
+  margin:0;padding:0;
+  background:linear-gradient(135deg,#7DECB1,#B5FFFC);
+  min-height:100vh;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;text-align:center;padding:20px;
+}
+
+h1{font-size:34px;color:#033;font-weight:800;margin-bottom:8px}
+#roundText{font-size:20px;color:#044;margin-bottom:4px}
+#scoreText{font-size:20px;color:#044;margin-bottom:12px}
+#timer{font-size:22px;color:#b30000;font-weight:800;margin-bottom:16px}
+
+.colorsBox{
+  display:flex;
+  justify-content:center;
+  gap:18px;
+  margin-top:20px;
+  flex-wrap:wrap;
+}
+
+.colorBtn{
+  width:200px;
+  height:200px;
+  border-radius:18px;
+  border:none;
+  cursor:pointer;
+  transition:.12s;
+  box-shadow:0 10px 20px rgba(0,0,0,0.18);
+}
+.colorBtn:hover{transform:scale(1.06)}
+
+#instruction{font-size:22px;color:#033;font-weight:700;margin-top:10px}
+
+#feedback{
+  margin-top:16px;
+  font-size:26px;
+  font-weight:800;
+  height:32px;
+}
+
+.navBtns{
+  margin-top:25px;
+  display:flex;
+  gap:12px;
+  justify-content:center;
+}
+
+.btn{
+  padding:12px 24px;
+  border:none;
+  border-radius:12px;
+  font-size:20px;
+  font-weight:700;
+  cursor:pointer;
+  color:white;
+  display:none;
+}
+
+#nextBtn{background:#1E90FF;}
+#exitBtn{background:#FF4E4E;}
+
+#backBtn{
+  position:fixed;left:16px;top:16px;
+  background:#69c6ff;padding:10px 16px;
+  border-radius:12px;font-size:18px;
+  text-decoration:none;color:#032a47;font-weight:800;
+}
+</style>
+</head>
+<body>
+
+<a id="backBtn" href="/colors/hardcolors">← Back</a>
+
+<h1 id="title">Hard — Colors</h1>
+<div id="roundText">Round 2 of 10</div>
+<div id="scoreText">Score: 0</div>
+<div id="timer">Time: 10</div>
+
+<h2 id="instruction"></h2>
+
+<div class="colorsBox" id="colorBox"></div>
+
+<div id="feedback"></div>
+
+<div class="navBtns">
+  <button class="btn" id="nextBtn">Next</button>
+  <button class="btn" id="exitBtn">Exit</button>
+</div>
+
+<!-- ✅ FIXED: SAFE STUDENT ID INJECTION -->
+<script>
+const STUDENT_ID = Number("{{ student_id }}");
+</script>
+
+<script>
+/* AUTO SAVE FIX */
+function fixColorSave(){
+  const def = {
+    easy:{r1:false,r2:false,r3:false},
+    medium:{r1:false,r2:false,r3:false},
+    hard:{r1:false,r2:false,r3:false},
+    extreme:{r1:false,r2:false,r3:false}
+  };
+  let raw = localStorage.getItem("colorProgress");
+  let save;
+  try{ save = JSON.parse(raw); }catch(e){ save = null; }
+  if(!save) save = def;
+
+  ["easy","medium","hard","extreme"].forEach(l=>{
+    if(!save[l]) save[l] = {...def[l]};
+    ["r1","r2","r3"].forEach(r=>{
+      if(typeof save[l][r] !== "boolean") save[l][r] = false;
+    });
+  });
+
+  localStorage.setItem("colorProgress", JSON.stringify(save));
+  return save;
+}
+let progress = fixColorSave();
+
+/* HARD COLORS */
+const colors = [
+  {name:"CRIMSON",hex:"#DC143C"},
+  {name:"TEAL",hex:"#008080"},
+  {name:"GOLDENROD",hex:"#DAA520"},
+  {name:"FOREST GREEN",hex:"#0B6623"},
+  {name:"NAVY BLUE",hex:"#001F54"},
+  {name:"SLATE GRAY",hex:"#708090"},
+  {name:"INDIGO",hex:"#4B0082"},
+  {name:"MAROON",hex:"#800000"},
+  {name:"CORAL",hex:"#FF7F50"},
+  {name:"OLIVE",hex:"#556B2F"}
+];
+
+let round = 0;
+let score = 0;
+let mistakes = 0;
+let timer;
+let timeLeft = 10;
+
+/* VOICE */
+function speak(t){
+  let u = new SpeechSynthesisUtterance(t);
+  u.lang = "tl-PH";
+  u.rate = 1;
+  speechSynthesis.cancel();
+  speechSynthesis.speak(u);
+}
+
+/* TIMER */
+function startTimer(){
+  timeLeft = 10;
+  document.getElementById("timer").textContent = "Time: " + timeLeft;
+
+  timer = setInterval(()=>{
+    timeLeft--;
+    document.getElementById("timer").textContent = "Time: " + timeLeft;
+
+    if(timeLeft <= 0){
+      clearInterval(timer);
+      mistakes++;
+      failRound("⏳ Ubos na ang oras!");
+    }
+  },1000);
+}
+
+/* FAIL */
+function failRound(msg){
+  document.getElementById("feedback").style.color = "red";
+  document.getElementById("feedback").textContent = msg;
+  speak(msg);
+
+  disableButtons();
+  showNext();
+}
+
+function disableButtons(){
+  document.querySelectorAll(".colorBtn").forEach(b=>{
+    b.disabled = true;
+    b.style.opacity = "0.75";
+  });
+}
+
+/* LOAD ROUND */
+function loadRound(){
+  document.getElementById("roundText").textContent = `Round ${round+1} of 10`;
+  document.getElementById("scoreText").textContent = `Score: ${score}`;
+  document.getElementById("feedback").textContent = "";
+
+  document.getElementById("instruction").textContent =
+    `Piliin ang kulay ${colors[round].name}`;
+  speak(`Piliin ang kulay ${colors[round].name}`);
+
+  let correct = colors[round];
+  let wrong = colors.filter(c=>c.name !== correct.name)
+                    .sort(()=>Math.random()-0.5)
+                    .slice(0,3);
+
+  let opts = [correct, ...wrong].sort(()=>Math.random()-0.5);
+
+  const box = document.getElementById("colorBox");
+  box.innerHTML = "";
+
+  opts.forEach(c=>{
+    let b = document.createElement("button");
+    b.className = "colorBtn";
+    b.style.background = c.hex;
+
+    b.onclick = ()=>{
+      clearInterval(timer);
+      if(c.name === correct.name){
+        score++;
+        document.getElementById("feedback").style.color = "green";
+        document.getElementById("feedback").textContent = "Tama!";
+        speak("Tama!");
+      } else {
+        mistakes++;
+        failRound("❌ Mali!");
+      }
+      disableButtons();
+      showNext();
+    };
+
+    box.appendChild(b);
+  });
+
+  document.getElementById("nextBtn").style.display = "none";
+  document.getElementById("exitBtn").style.display = "none";
+
+  startTimer();
+}
+
+function showNext(){
+  document.getElementById("nextBtn").style.display = "inline-block";
+}
+
+/* NEXT BUTTON */
+document.getElementById("nextBtn").onclick = ()=>{
+  round++;
+
+  if(round >= 10){
+    progress.hard.r2 = true;
+    localStorage.setItem("colorProgress", JSON.stringify(progress));
+    showFinalScreen();
+    return;
+  }
+
+  loadRound();
+};
+
+/* FINAL SCREEN */
+function showFinalScreen(){
+  clearInterval(timer);
+
+  document.getElementById("title").textContent = "Round Complete!";
+  document.getElementById("roundText").textContent = "";
+  document.getElementById("instruction").textContent = "";
+
+  document.getElementById("colorBox").innerHTML = "";
+  document.getElementById("feedback").innerHTML =
+    `<span style='color:red;'>Total Mistakes: ${mistakes}</span>`;
+
+  document.getElementById("scoreText").textContent =
+    `Final Score: ${score} / 10`;
+
+  document.getElementById("nextBtn").style.display = "none";
+  document.getElementById("exitBtn").style.display = "inline-block";
+
+  speak(`Natapos mo ang round! Score ${score}. Mali: ${mistakes}.`);
+}
+
+/* EXIT */
+document.getElementById("exitBtn").onclick = ()=>{
+  location.href = "/colors/hardcolors";
+};
+
+/* START GAME */
+loadRound();
+</script>
+
+</body>
+</html>

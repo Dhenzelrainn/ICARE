@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Easy • Fruits & Vegetables • Round 3</title>
+
+<style>
+    * { box-sizing:border-box; font-family:"Poppins",sans-serif; }
+    body{
+        margin:0; padding:20px;
+        background:linear-gradient(135deg,#7DECB1,#B5FFFC);
+        text-align:center; min-height:100vh;
+    }
+    a.back{
+        position:absolute; top:20px; left:20px;
+        background:#69c6ff; padding:10px 16px; border-radius:10px;
+        text-decoration:none; color:#033; font-weight:700;
+    }
+    h1{ font-size:36px; margin-top:40px; color:#033; font-weight:800; }
+    .hud{ display:flex; justify-content:center; gap:25px; font-size:18px; font-weight:700; }
+    #questionNum{ margin-top:12px; font-size:20px; color:#022; }
+    .emoji-box{
+        font-size:120px; margin:25px auto;
+        width:170px; height:170px; background:white;
+        display:flex; align-items:center; justify-content:center;
+        border-radius:20px; box-shadow:0 8px 18px rgba(0,0,0,.18);
+    }
+    .choices{
+        display:grid; grid-template-columns:1fr 1fr;
+        gap:14px; width:90%; max-width:520px; margin:0 auto;
+    }
+    .choice{
+        background:white; padding:18px; border-radius:16px;
+        font-size:22px; font-weight:700; border:none;
+        cursor:pointer; box-shadow:0 6px 14px rgba(0,0,0,.15);
+        transition:.15s; text-transform:capitalize;
+    }
+    .choice:hover{ transform:scale(1.05); }
+    #feedback{ margin-top:18px; font-size:22px; font-weight:800; min-height:32px; }
+    #nextButton{
+        padding:12px 24px; background:#1E90FF; color:white;
+        border:none; border-radius:12px; font-size:20px; font-weight:700;
+        cursor:pointer; margin-top:18px; display:none;
+    }
+</style>
+</head>
+
+<body>
+
+<a class="back" href="easyfruits.html">← Back</a>
+
+<h1>Easy — Fruits & Vegetables • Round 3</h1>
+
+<div class="hud">
+    <div>⏱ Time: <span id="timer">0</span>s</div>
+    <div>⭐ Score: <span id="score">0</span></div>
+    <div>❌ Mistakes: <span id="mistakes">0</span></div>
+</div>
+
+<div id="questionNum">Item 1 of 10</div>
+
+<div class="emoji-box" id="emoji">🍑</div>
+
+<div class="choices" id="choices"></div>
+
+<div id="feedback"></div>
+
+<button id="nextButton">Next</button>
+
+<script>
+/* ------- FRUITS ROUND 3 ITEMS ------- */
+const items = [
+    { word:"peach", emoji:"🍑" },
+    { word:"grapefruit", emoji:"🍊" },
+    { word:"watermelon", emoji:"🍉" },
+    { word:"blueberry", emoji:"🫐" },
+    { word:"kiwi", emoji:"🥝" },
+    { word:"lettuce", emoji:"🥬" },
+    { word:"asparagus", emoji:"🥦" },
+    { word:"garlic", emoji:"🧄" },
+    { word:"sili", emoji:"🌶️" },
+    { word:"mushroom", emoji:"🍄" }
+];
+
+let current=0, score=0, mistakes=0;
+
+function speak(text){
+    let msg=new SpeechSynthesisUtterance(text);
+    msg.lang="tl-PH"; msg.rate=1.0;
+    speechSynthesis.speak(msg);
+}
+
+function loadItem(){
+    const item=items[current];
+    questionNum.textContent=`Item ${current+1} of ${items.length}`;
+    emoji.textContent=item.emoji;
+    speak(`Alin dito ang ${item.word}?`);
+
+    let opts=[item.word];
+    while(opts.length<4){
+        let r=items[Math.floor(Math.random()*items.length)].word;
+        if(!opts.includes(r)) opts.push(r);
+    }
+    opts.sort(()=>Math.random()-.5);
+
+    choices.innerHTML="";
+    opts.forEach(t=>{
+        let b=document.createElement("button");
+        b.className="choice";
+        b.textContent=t;
+        b.onclick=()=>pick(t===item.word);
+        choices.appendChild(b);
+    });
+
+    feedback.textContent="";
+    nextButton.style.display="none";
+}
+
+function pick(correct){
+    if(correct){
+        score++; feedback.textContent="Tama!"; feedback.style.color="green";
+    } else {
+        mistakes++; feedback.textContent="Mali!"; feedback.style.color="red";
+    }
+
+    score.textContent=score;
+    mistakes.textContent=mistakes;
+
+    document.querySelectorAll(".choice").forEach(x=>x.onclick=null);
+    nextButton.style.display="inline-block";
+}
+
+nextButton.onclick=()=>{
+    current++;
+    if(current>=items.length){
+        localStorage.setItem("easyfruits_r3","done");
+        alert("Round 3 Complete!");
+        location.href="easyfruits.html";
+        return;
+    }
+    loadItem();
+};
+
+loadItem();
+</script>
+
+</body>
+</html>

@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Easy Body – Round 1</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<style>
+*{ box-sizing:border-box; font-family:Poppins,Arial; }
+
+body{
+  margin:0; padding-top:38px;
+  background:linear-gradient(135deg,#7DECB1,#B5FFFC);
+  min-height:100vh;
+  display:flex; flex-direction:column;
+  align-items:center; text-align:center;
+}
+
+.back{
+  position:fixed; left:14px; top:14px;
+  background:#69c6ff; padding:10px 14px;
+  border-radius:10px; text-decoration:none;
+  color:#032a47; font-weight:800;
+}
+
+.card-title{
+  font-size:34px; font-weight:900; color:#033;
+  margin:6px 0 10px;
+}
+
+.meta{
+  display:flex; gap:18px; justify-content:center;
+  font-weight:700; margin-top:6px;
+}
+
+#timerDiv,#scoreDiv,#mistakesDiv{ font-size:18px; }
+
+.instruction{
+  margin-top:14px;
+  font-size:22px;
+  font-weight:700;
+  color:#033;
+}
+
+.emoji-box{
+  font-size:130px;
+  margin-top:20px;
+}
+
+.row{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:16px;
+  width:92%; max-width:520px;
+  margin-top:24px;
+}
+
+.choice-btn{
+  height:80px;
+  border-radius:16px;
+  border:none;
+  background:white;
+  box-shadow:0 6px 14px rgba(0,0,0,.15);
+  font-size:22px; font-weight:800;
+  cursor:pointer;
+  transition:.12s;
+}
+.choice-btn:hover{ transform:scale(1.05); }
+
+#feedback{
+  height:34px;
+  font-size:22px;
+  font-weight:800;
+  margin-top:14px;
+}
+
+#nextBtn{
+  display:none;
+  margin-top:18px;
+  padding:14px 24px;
+  border:none;
+  border-radius:12px;
+  background:#1E90FF;
+  color:white;
+  font-size:20px;
+  font-weight:800;
+  cursor:pointer;
+}
+</style>
+</head>
+
+<body>
+
+<a class="back" href="easybody.html">← Back</a>
+
+<div class="card-title">Easy — Body Parts • Round 1</div>
+
+<div class="meta">
+  <div id="timerDiv">⏳ 20s</div>
+  <div id="scoreDiv">Score: 0</div>
+  <div id="mistakesDiv">Mistakes: 0 / 3</div>
+</div>
+
+<div id="roundLabel" class="instruction">Item 1 of 10</div>
+
+<div id="emojiBox" class="emoji-box">🖐️</div>
+
+<div id="choices" class="row"></div>
+
+<div id="feedback"></div>
+
+<button id="nextBtn">Next</button>
+
+<script>
+/* ============================
+     CONFIG
+============================ */
+const TIME_LIMIT = 20;
+const MAX_MISTAKES = 3;
+const TOTAL = 10;
+
+const items = [
+  { icon:"🖐️", word:"hand" },
+  { icon:"👃", word:"nose" },
+  { icon:"👂", word:"ear" },
+  { icon:"🦵", word:"leg" },
+  { icon:"💪", word:"arm" },
+  { icon:"🦶", word:"foot" },
+  { icon:"🙂", word:"head" },
+  { icon:"💇", word:"hair" },
+  { icon:"🦶", word:"toe" },
+  { icon:"👄", word:"mouth" }
+];
+
+let index = 0, score = 0, mistakes = 0;
+let timer = null, timeLeft = TIME_LIMIT;
+
+/* ============================
+      ELEMENTS
+============================ */
+const emojiBox = document.getElementById("emojiBox");
+const roundLabel = document.getElementById("roundLabel");
+const choicesDiv = document.getElementById("choices");
+const timerDiv = document.getElementById("timerDiv");
+const scoreDiv = document.getElementById("scoreDiv");
+const mistakesDiv = document.getElementById("mistakesDiv");
+const feedback = document.getElementById("feedback");
+const nextBtn = document.getElementById("nextBtn");
+
+/* ============================
+      VOICE (TAGALOG)
+============================ */
+function speak(txt){
+  try{
+    const u = new SpeechSynthesisUtterance(txt);
+    u.lang = "tl-PH";
+    u.rate = 0.95;
+    u.pitch = 1.1;
+    speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+  }catch(e){}
+}
+
+/* ============================
+        TIMER
+============================ */
+function startTimer(){
+  clearInterval(timer);
+  timeLeft = TIME_LIMIT;
+  timerDiv.textContent = "⏳ " + timeLeft + "s";
+
+  timer = setInterval(()=>{
+    timeLeft--;
+    timerDiv.textContent = "⏳ " + timeLeft + "s";
+    if(timeLeft <= 0){
+      clearInterval(timer);
+      wrong("Ubos oras!");
+    }
+  },1000);
+}
+
+/* ============================
+        LOAD ITEM
+============================ */
+function loadItem(){
+  feedback.textContent = "";
+  nextBtn.style.display = "none";
+
+  const item = items[index];
+  roundLabel.textContent = `Item ${index+1} of ${TOTAL}`;
+  emojiBox.textContent = item.icon;
+
+  let wrong = items.filter(i => i.word !== item.word)
+                    .sort(()=>Math.random()-0.5)
+                    .slice(0,3);
+
+  let opts = [...wrong, item].sort(()=>Math.random()-0.5);
+
+  choicesDiv.innerHTML = "";
+  opts.forEach(c=>{
+    let b = document.createElement("button");
+    b.className = "choice-btn";
+    b.textContent = c.word;
+    b.onclick = ()=> check(c.word);
+    choicesDiv.appendChild(b);
+  });
+
+  speak("Anong bahagi ng katawan ito?");
+  startTimer();
+}
+
+/* ============================
+       CHECK ANSWER
+============================ */
+function check(ans){
+  clearInterval(timer);
+  const correct = items[index].word;
+
+  if(ans === correct){
+    score++;
+    scoreDiv.textContent = "Score: " + score;
+    feedback.style.color = "green";
+    feedback.textContent = "Tama!";
+    speak("Tama!");
+
+    index++;
+    if(index >= TOTAL){
+      finish();
+    } else {
+      nextBtn.style.display = "inline-block";
+    }
+  } else {
+    wrong("Mali!");
+  }
+}
+
+/* ============================
+         WRONG
+============================ */
+function wrong(msg){
+  mistakes++;
+  mistakesDiv.textContent = `Mistakes: ${mistakes} / ${MAX_MISTAKES}`;
+  feedback.style.color = "red";
+  feedback.textContent = msg;
+  speak(msg);
+
+  if(mistakes >= MAX_MISTAKES){
+    finish();
+  } else {
+    nextBtn.style.display = "inline-block";
+  }
+}
+
+/* ============================
+         NEXT
+============================ */
+nextBtn.onclick = ()=>{
+  if(index < TOTAL) loadItem();
+};
+
+/* ============================
+         FINISH
+============================ */
+function finish(){
+  clearInterval(timer);
+  localStorage.setItem("easybody_r1_done","true");
+  speak(`Tapos na! Score mo ay ${score} sa ${TOTAL}.`);
+  setTimeout(()=> location.href = "easybody.html", 900);
+}
+
+/* ============================
+        START GAME
+============================ */
+loadItem();
+</script>
+
+</body>
+</html>

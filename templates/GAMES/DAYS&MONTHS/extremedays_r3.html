@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Extreme Days & Months – R3</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<style>
+:root { --cardbg: rgba(255,255,255,0.14); }
+
+body{
+    margin:0; padding:0;
+    background:linear-gradient(135deg,#7DECB1,#B5FFFC);
+    display:flex; flex-direction:column;
+    justify-content:center; align-items:center;
+    min-height:100vh; font-family:"Poppins",sans-serif;
+}
+
+h1{
+    color:#033; margin-top:10px; margin-bottom:5px;
+    font-size:32px; font-weight:900; text-align:center;
+}
+
+#hud{
+    display:flex; gap:22px; margin-top:8px;
+    font-size:18px; font-weight:700; color:#022;
+}
+
+.card{
+    margin-top:18px;
+    width:92%; max-width:850px;
+    background:var(--cardbg);
+    padding:25px; border-radius:16px;
+    text-align:center;
+    box-shadow:0 8px 18px rgba(0,0,0,0.18);
+}
+
+.question{
+    font-size:26px; font-weight:700;
+    color:#022; margin-top:12px;
+}
+
+.options{
+    margin-top:22px;
+    display:grid; grid-template-columns:1fr 1fr;
+    gap:14px;
+}
+
+.choice{
+    padding:16px;
+    background:white;
+    border:none;
+    border-radius:14px;
+    font-size:20px;
+    font-weight:700;
+    cursor:pointer;
+    transition:.15s;
+    color:#033;
+}
+.choice:hover{
+    transform:scale(1.04);
+}
+
+#feedback{
+    height:28px;
+    font-size:22px;
+    font-weight:700;
+    margin-top:14px;
+}
+
+.controls{
+    margin-top:18px;
+    display:flex; gap:12px;
+    justify-content:center;
+}
+
+.btn{
+    padding:12px 20px;
+    border-radius:12px;
+    border:none;
+    font-weight:800;
+    cursor:pointer;
+    font-size:18px;
+}
+
+.ghost{
+    background:transparent;
+    border:2px solid rgba(0,0,0,0.2);
+}
+
+.primary{
+    background:#ff4f69;
+    color:white;
+}
+</style>
+</head>
+
+<body>
+
+<h1>EXTREME – Days & Months • R3</h1>
+
+<div id="hud">
+    <div id="timer">Oras: 10s</div>
+    <div id="tries">Mali: 0 / 1</div>
+    <div id="progress">Q 1 / 10</div>
+</div>
+
+<div class="card">
+    <div class="question" id="questionText">Loading...</div>
+
+    <div class="options" id="options"></div>
+
+    <div id="feedback"></div>
+
+    <div class="controls">
+        <button class="btn ghost" onclick="location.href='extremedays.html'">BACK</button>
+        <button class="btn primary" id="nextBtn" style="display:none">Next</button>
+    </div>
+</div>
+
+<script>
+/* ====================================================
+   EXTREME DAYS — ROUND 3
+   Timer: 10s | 1 Mistake allowed
+==================================================== */
+
+const ROUND_KEY = "extreme_r3";
+const TIME_LIMIT = 10;
+const MAX_MISTAKES = 1;
+
+const questions = [
+  { q:"Anong buwan ang may pinaka-mahabang araw (summer solstice)?", a:"June", c:["May","July","April"] },
+  { q:"Ilang araw meron ang April?", a:"30 araw", c:["31 araw","29 araw","28 araw"] },
+  { q:"Anong araw ang pang-apat sa linggo kung Monday ang una?", a:"Thursday", c:["Wednesday","Friday","Saturday"] },
+  { q:"Kasunod ng February sa leap year ay?", a:"March", c:["April","January","May"] },
+  { q:"Anong buwan ang huling buwan ng taon?", a:"December", c:["November","October","January"] },
+  { q:"Ilang buwan ang may eksaktong 30 days?", a:"4 buwan", c:["5 buwan","3 buwan","6 buwan"] },
+  { q:"Anong araw ang madalas simula ng school week?", a:"Monday", c:["Tuesday","Sunday","Wednesday"] },
+  { q:"Kasunod ng August ay?", a:"September", c:["October","July","June"] },
+  { q:"Anong araw ang tinatawag na ‘midweek’?", a:"Wednesday", c:["Tuesday","Thursday","Friday"] },
+  { q:"Anong buwan ang sinusundan ng November?", a:"December", c:["October","January","September"] }
+];
+
+let idx = 0;
+let mistakes = 0;
+let timeLeft = TIME_LIMIT;
+let timer;
+
+const qText = document.getElementById("questionText");
+const optionsDiv = document.getElementById("options");
+const feedback = document.getElementById("feedback");
+const nextBtn = document.getElementById("nextBtn");
+const timerBox = document.getElementById("timer");
+const triesBox = document.getElementById("tries");
+const progressBox = document.getElementById("progress");
+
+function speak(text){
+    try{
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = "tl-PH";
+        speechSynthesis.cancel();
+        speechSynthesis.speak(u);
+    }catch(e){}
+}
+
+function startTimer(){
+    clearInterval(timer);
+    timeLeft = TIME_LIMIT;
+    timerBox.textContent = `Oras: ${timeLeft}s`;
+
+    timer = setInterval(()=>{
+        timeLeft--;
+        timerBox.textContent = `Oras: ${timeLeft}s`;
+
+        if(timeLeft <= 0){
+            clearInterval(timer);
+            handleWrong("Ubos oras!");
+        }
+    },1000);
+}
+
+function loadQuestion(){
+    nextBtn.style.display = "none";
+    feedback.textContent = "";
+    
+    const q = questions[idx];
+    qText.textContent = q.q;
+    
+    progressBox.textContent = `Q ${idx+1} / ${questions.length}`;
+    triesBox.textContent = `Mali: ${mistakes} / ${MAX_MISTAKES}`;
+    
+    let opts = [q.a, ...q.c].sort(()=>Math.random()-0.5);
+
+    optionsDiv.innerHTML = "";
+    opts.forEach(o=>{
+        const btn = document.createElement("button");
+        btn.className = "choice";
+        btn.textContent = o;
+        btn.onclick = ()=>choose(o);
+        optionsDiv.appendChild(btn);
+    });
+
+    speak(q.q);
+    startTimer();
+}
+
+function choose(sel){
+    clearInterval(timer);
+    const q = questions[idx];
+
+    if(sel === q.a){
+        feedback.style.color = "green";
+        feedback.textContent = "Tama!";
+        speak("Tama!");
+        idx++;
+
+        if(idx >= questions.length){
+            finishRound();
+        } else {
+            nextBtn.style.display = "inline-block";
+        }
+    } else {
+        handleWrong("Mali!");
+    }
+}
+
+function handleWrong(msg){
+    mistakes++;
+    feedback.style.color = "red";
+    feedback.textContent = msg;
+    speak(msg);
+
+    if(mistakes > MAX_MISTAKES){
+        nextBtn.style.display = "inline-block";
+        feedback.textContent = "Talo ka — subukan muli.";
+    } else {
+        nextBtn.style.display = "inline-block";
+    }
+}
+
+nextBtn.onclick = ()=>{
+    if(mistakes > MAX_MISTAKES){
+        location.reload();
+        return;
+    }
+    loadQuestion();
+};
+
+function finishRound(){
+    let save = JSON.parse(localStorage.getItem("daysProgress")) || {};
+    if(!save.extreme) save.extreme = {r1:false,r2:false,r3:false};
+    save.extreme.r3 = true;
+
+    localStorage.setItem("daysProgress", JSON.stringify(save));
+
+    alert("Woohoo! Extreme Round 3 complete!");
+    location.href = "extremedays.html";
+}
+
+loadQuestion();
+</script>
+
+</body>
+</html>

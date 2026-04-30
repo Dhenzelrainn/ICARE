@@ -1,0 +1,89 @@
+{% extends "TEACHER/teacher_Base.html" %}
+{% block content %}
+<div class="container-fluid mt-4">
+
+  <h3 class="fw-bold mb-4">
+    Attendance Calendar — {{ month }} {{ year }}
+  </h3>
+
+  <!-- Navigation Buttons -->
+  <div class="mb-3">
+    <a href="{{ url_for('teacher_attendance_calendar',
+                        year=year if current_month > 1 else year - 1,
+                        month=current_month - 1 if current_month > 1 else 12) }}"
+       class="btn btn-outline-secondary me-2">← Previous</a>
+
+    <a href="{{ url_for('teacher_attendance_calendar',
+                        year=year if current_month < 12 else year + 1,
+                        month=current_month + 1 if current_month < 12 else 1) }}"
+       class="btn btn-outline-secondary">Next →</a>
+  </div>
+
+  <!-- Calendar Grid -->
+  <div class="calendar-grid">
+
+    <!-- Week headers -->
+    {% for day in ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] %}
+      <div class="calendar-header">{{ day }}</div>
+    {% endfor %}
+
+    <!-- Blank days -->
+    {% set blank_days = days[0].weekday() %}
+    {% for _ in range(blank_days) %}
+      <div class="calendar-cell empty"></div>
+    {% endfor %}
+
+    <!-- Actual Days -->
+    {% for day in days %}
+      <a href="{{ url_for('teacher_attendance_date',
+                          selected_date=day.strftime('%Y-%m-%d')) }}"
+         class="calendar-cell text-decoration-none text-dark">
+
+        <div class="fw-bold">{{ day.day }}</div>
+
+      </a>
+    {% endfor %}
+
+  </div>
+
+</div>
+
+<style>
+.calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 10px;
+}
+
+.calendar-header {
+  text-align: center;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  font-weight: 600;
+  padding: 6px 0;
+  color: #6c757d;
+}
+
+.calendar-cell {
+  height: 90px;
+  border: 1px solid #dee2e6;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #fff;
+  cursor: pointer;
+}
+
+.calendar-cell:hover {
+  background-color: #e9f5ff;
+}
+
+.calendar-cell.empty {
+  background-color: transparent;
+  border: none;
+  pointer-events: none;
+}
+</style>
+
+{% endblock %}

@@ -1,0 +1,187 @@
+{% extends "ADMIN/admin_base.html" %}
+{% block content %}
+
+<style>
+.clear-btn {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  cursor: pointer;
+  font-size: 18px;
+  color: #888;
+  display: none;
+}
+.clear-btn.show {
+  display: block;
+}
+
+.action-buttons {
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 0.5rem;
+  padding-left: 6px;
+}
+
+.btn-view,
+.btn-archive {
+  width: 80px;
+  text-align: center;
+}
+.btn-warning,
+.btn-danger {
+  min-width: 90px;
+}
+</style>
+
+<div id="studentsPageInfo" data-view="{{ view }}"></div>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h2 class="fw-bold">Students Management</h2>
+  <a href="{{ url_for('admin_archived_students') }}" class="btn btn-secondary">
+    Archived Students
+  </a>
+</div>
+
+<ul class="nav nav-tabs mb-3 fw-semibold text-uppercase">
+  <li class="nav-item">
+    <a class="nav-link {% if view == 'active' %}active{% endif %}" href="{{ url_for('admin_students') }}">
+      Enrolled Students
+    </a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link {% if view == 'graduated' %}active{% endif %}" href="{{ url_for('admin_graduated_students') }}">
+      Graduated Students
+    </a>
+  </li>
+</ul>
+
+<div class="card shadow-sm p-3">
+  <div class="position-relative w-100 mb-3">
+    <input
+      type="text"
+      id="searchStudent"
+      class="form-control pe-5"
+      placeholder="Search student..."
+      value="{{ search_query }}"
+    />
+    <span id="clearStudentSearch" class="clear-btn {% if search_query %}show{% endif %}">×</span>
+  </div>
+
+  <table class="table table-hover align-middle">
+    <thead class="table-light">
+      <tr>
+        <th>ID</th>
+        <th>Student Name</th>
+        <th>Section</th>
+        <th>Status</th>
+        <th>Enrolled</th>
+        <th>Graduated</th>
+        <th class="text-center" style="width: 310px;">Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+
+      {% for student in students %}
+      <tr>
+        <td>{{ student.id }}</td>
+        <td>{{ student.first_name }} {{ student.last_name }}</td>
+        <td>{{ student.section or 'Not Assigned' }}</td>
+
+        <td>
+          {% if student.status == 'Graduated' %}
+            <span class="badge bg-warning text-dark">Graduated</span>
+          {% elif student.status == 'Active' %}
+            <span class="badge bg-success">Active</span>
+          {% elif student.status == 'Archived' %}
+            <span class="badge bg-secondary">Archived</span>
+          {% else %}
+            <span class="badge bg-secondary">{{ student.status }}</span>
+          {% endif %}
+        </td>
+
+        <!-- FIXED DATE FORMATTING -->
+        <td>
+          {% if student.enrolled_at %}
+            {{ student.enrolled_at | datefmt('%b %d, %Y') }}
+          {% else %}
+            <span class="text-muted">—</span>
+          {% endif %}
+        </td>
+
+        <td>
+          {% if student.graduated_at %}
+            {{ student.graduated_at | datefmt('%b %d, %Y') }}
+          {% else %}
+            <span class="text-muted">—</span>
+          {% endif %}
+        </td>
+
+        <td>
+          <div class="action-buttons">
+            <a href="{{ url_for('view_admin_student', id=student.id) }}"
+               class="btn btn-info btn-sm btn-view text-white">View</a>
+
+            {% if student.status == 'Active' %}
+            <form action="{{ url_for('archive_student', id=student.id) }}" method="POST"
+                  onsubmit="return confirm('Are you sure you want to archive this student?');">
+              <button type="submit" class="btn btn-secondary btn-sm btn-archive">Archive</button>
+            </form>
+            {% endif %}
+
+            {% if student.status == 'Graduated' and view == 'graduated' %}
+            <form action="{{ url_for('delete_student_account', id=student.id) }}" method="POST"
+                  onsubmit="return confirm('Delete this student permanently?');">
+              <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+            </form>
+
+            {% elif student.status == 'Active' and view == 'active' %}
+            <form action="{{ url_for('mark_student_graduated', id=student.id) }}" method="POST">
+              <button type="submit" class="btn btn-success btn-sm text-white">Graduate</button>
+            </form>
+            {% endif %}
+          </div>
+        </td>
+      </tr>
+      {% else %}
+      <tr>
+        <td colspan="7" class="text-center text-muted">No student found.</td>
+      </tr>
+      {% endfor %}
+
+    </tbody>
+  </table>
+</div>
+
+<script>
+const searchInput = document.getElementById("searchStudent");
+const clearBtn = document.getElementById("clearStudentSearch");
+const viewMode = document.getElementById("studentsPageInfo").dataset.view;
+
+searchInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    applySearch();
+  }
+});
+
+searchInput.addEventListener("input", () => {
+  clearBtn.classList.toggle("show", searchInput.value.length > 0);
+});
+
+clearBtn.addEventListener("click", () => {
+  searchInput.value = "";
+  applySearch();
+});
+
+function applySearch() {
+  const q = encodeURIComponent(searchInput.value.trim());
+  let url = "?";
+  url += viewMode === "graduated" ? "view=graduated&" : "view=active&";
+  if (q) url += "search=" + q;
+  window.location.href = url;
+}
+</script>
+
+{% endblock %}

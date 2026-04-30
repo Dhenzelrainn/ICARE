@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Extreme — Round 2</title>
+<style>
+*{box-sizing:border-box;font-family:Poppins,Arial;}
+body{
+  margin:0;padding:0;
+  background:linear-gradient(135deg,#ff7d7d,#fffc72);
+  min-height:100vh;display:flex;flex-direction:column;
+  justify-content:center;align-items:center;text-align:center;padding:18px;
+}
+.back{
+  position:fixed;left:14px;top:14px;background:#ffd86b;
+  padding:10px 14px;border-radius:12px;text-decoration:none;
+  color:#4a3000;font-weight:800;
+}
+.title{font-size:36px;font-weight:900;color:#300;margin-bottom:10px}
+.meta{display:flex;gap:12px;align-items:center;font-weight:700;margin-bottom:10px}
+#progressLabel,#timerDiv,#scoreDiv{font-size:16px;color:#300}
+.instruction{font-size:22px;font-weight:800;margin-top:10px;color:#300}
+.row{display:flex;gap:20px;flex-wrap:wrap;justify-content:center;margin-top:20px}
+.box{
+  width:200px;height:200px;border-radius:16px;cursor:pointer;
+  box-shadow:0 14px 24px rgba(0,0,0,.22);transition:.12s
+}
+.box:hover{transform:scale(1.05)}
+.feedback{height:32px;margin-top:18px;font-size:20px;font-weight:800;color:#300}
+.controls{margin-top:16px}
+.btn{
+  padding:10px 20px;border:none;border-radius:10px;font-weight:800;
+  font-size:18px;cursor:pointer;display:none
+}
+#nextBtn{background:#ff3d3d;color:white}
+.note{margin-top:10px;font-size:14px;color:#4a3000;font-weight:700}
+
+@media(max-width:900px){
+ .box{width:160px;height:160px}
+}
+</style>
+</head>
+<body>
+
+<!-- BACK BUTTON -->
+<a class="back" href="/colors/extremecolors">← Back</a>
+
+<div class="title">Extreme — Round 2</div>
+
+<div class="meta">
+  <div id="progressLabel">Item 1 of 10</div>
+  <div id="timerDiv">⏳ 5s</div>
+  <div id="scoreDiv">Score: 0</div>
+</div>
+
+<div id="instruction" class="instruction">Piliin ang kulay ...</div>
+<div id="row" class="row"></div>
+<div id="feedback" class="feedback"></div>
+
+<div class="controls">
+  <button id="nextBtn" class="btn">Next</button>
+</div>
+
+<div class="note">Extreme Mode: 5 seconds · 0 mistakes allowed · One wrong → return</div>
+
+<!-- ⭐ Inject STUDENT ID -->
+<script>
+const STUDENT_ID = Number("{{ student_id }}");
+</script>
+
+<script>
+/* SAVE FIX */
+function fixColorSave(){
+  const def={
+    easy:{r1:false,r2:false,r3:false},
+    medium:{r1:false,r2:false,r3:false},
+    hard:{r1:false,r2:false,r3:false},
+    extreme:{r1:false,r2:false,r3:false}
+  };
+  let raw=localStorage.getItem("colorProgress");
+  let saved=null;
+  try{ saved=JSON.parse(raw); }catch(e){}
+
+  if(!saved){
+    localStorage.setItem("colorProgress",JSON.stringify(def));
+    return def;
+  }
+
+  ["easy","medium","hard","extreme"].forEach(level=>{
+    if(!saved[level]) saved[level]={...def[level]};
+    ["r1","r2","r3"].forEach(r=>{
+      if(typeof saved[level][r] !== "boolean")
+        saved[level][r] = false;
+    });
+  });
+
+  localStorage.setItem("colorProgress",JSON.stringify(saved));
+  return saved;
+}
+let prog = fixColorSave();
+</script>
+
+<script>
+/* CONFIG */
+const TIME_LIMIT = 5;
+const TOTAL = 10;
+
+const COLORS = [
+  {name:"SLATE", hex:"#626A7C"},
+  {name:"ASH GRAY", hex:"#B2BEB5"},
+  {name:"GUNMETAL", hex:"#2C3539"},
+  {name:"DARK SLATE", hex:"#2F4F4F"},
+  {name:"LEAD", hex:"#3A3F44"},
+  {name:"FOG GREY", hex:"#CED4DA"},
+  {name:"STEEL", hex:"#7A8B8C"},
+  {name:"GRAPHITE", hex:"#474A51"},
+  {name:"SMOKE", hex:"#738276"},
+  {name:"CHARCOAL", hex:"#36454F"}
+];
+
+let index=0, score=0;
+let timer=null, timeLeft=TIME_LIMIT, correctName="";
+
+/* ELEMENTS */
+const row=document.getElementById("row");
+const progressLabel=document.getElementById("progressLabel");
+const timerDiv=document.getElementById("timerDiv");
+const scoreDiv=document.getElementById("scoreDiv");
+const instruction=document.getElementById("instruction");
+const feedback=document.getElementById("feedback");
+const nextBtn=document.getElementById("nextBtn");
+
+/* SPEECH */
+function speak(t){
+  let u = new SpeechSynthesisUtterance(t);
+  u.lang="tl-PH";
+  u.pitch=1.2;
+  u.rate=1;
+  speechSynthesis.cancel();
+  speechSynthesis.speak(u);
+}
+
+/* TIMER */
+function startTimer(){
+  clearInterval(timer);
+  timeLeft = TIME_LIMIT;
+  timerDiv.textContent = `⏳ ${timeLeft}s`;
+  timer=setInterval(()=>{
+    timeLeft--;
+    timerDiv.textContent = `⏳ ${timeLeft}s`;
+    if(timeLeft <= 0){
+      clearInterval(timer);
+      endWrong("⏳ Ubos ang oras!");
+    }
+  },1000);
+}
+
+/* LOAD ITEM */
+function loadItem(){
+  progressLabel.textContent = `Item ${index+1} of ${TOTAL}`;
+  nextBtn.style.display="none";
+  feedback.textContent="";
+
+  const chosen = COLORS[index];
+  correctName = chosen.name;
+
+  instruction.textContent = `Piliin ang kulay ${chosen.name.toLowerCase()}`;
+  speak(`Piliin ang kulay ${chosen.name}`);
+
+  const wrong = COLORS.filter(c => c.name !== chosen.name)
+                      .sort(()=>Math.random()-0.5)
+                      .slice(0,3);
+
+  const options = [chosen, ...wrong].sort(()=>Math.random()-0.5);
+
+  row.innerHTML="";
+  options.forEach(opt=>{
+    let div=document.createElement("div");
+    div.className="box";
+    div.style.background=opt.hex;
+    div.onclick=()=>choose(opt.name);
+    row.appendChild(div);
+  });
+
+  scoreDiv.textContent = `Score: ${score}`;
+  startTimer();
+}
+
+/* CHOOSE */
+function choose(name){
+  clearInterval(timer);
+  if(name === correctName){
+    score++;
+    scoreDiv.textContent = `Score: ${score}`;
+    feedback.style.color="green";
+    feedback.textContent="Tama!";
+    speak("Tama!");
+    nextBtn.style.display="inline-block";
+  } else {
+    endWrong("❌ Mali!");
+  }
+}
+
+/* WRONG → return + SAVE SCORE */
+function endWrong(msg){
+  feedback.style.color="red";
+  feedback.textContent=msg;
+  speak(msg);
+
+  saveScore(); // ⭐ Record even when failing
+
+  setTimeout(()=>{
+    speak("Babalik sa Extreme menu.");
+    location.href="/colors/extremecolors";
+  },700);
+}
+
+/* NEXT */
+nextBtn.onclick=()=>{
+  index++;
+  if(index >= TOTAL){
+
+    // Unlock Round 3
+    let saved = JSON.parse(localStorage.getItem("colorProgress"));
+    saved.extreme.r2 = true;
+    localStorage.setItem("colorProgress",JSON.stringify(saved));
+
+    // Save perfect score
+    saveScore();
+
+    speak(`Natapos mo ang Extreme Round 2!`);
+
+    setTimeout(()=> location.href="/colors/extremecolors",900);
+    return;
+  }
+  loadItem();
+};
+
+/* ⭐ SAVE SCORE TO DATABASE */
+function saveScore(){
+  fetch("/save_score", {
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({
+      student_id: STUDENT_ID,
+      game_name:"Colors Extreme Round 2",
+      score:score,
+      max_score:TOTAL
+    })
+  }).catch(err=>console.error("Score save failed:", err));
+}
+
+/* INIT */
+loadItem();
+</script>
+
+</body>
+</html>

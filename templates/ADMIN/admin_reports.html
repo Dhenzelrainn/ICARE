@@ -1,0 +1,169 @@
+{% extends "ADMIN/admin_base.html" %}
+
+{% block content %}
+<div class="container mt-4">
+  <h3 class="mb-4 text-center fw-bold">📘 Official Teacher Reports</h3>
+
+  {% if reports %}
+  <div class="row g-3">
+    {% for report in reports %}
+    <div class="col-md-6 col-lg-4">
+
+      <div class="school-report-card p-3 shadow-sm"
+           data-bs-toggle="modal"
+           data-bs-target="#reportModal{{ report.id }}"
+           style="cursor:pointer;">
+
+        <!-- HEADER -->
+        <div class="d-flex justify-content-between">
+          <h5 class="fw-bold mb-1 text-uppercase text-primary">
+            {{ report.report_type | capitalize }}
+          </h5>
+          <small class="text-muted">
+            {{ report.submitted_at | datefmt("%b %d, %Y") }}
+          </small>
+        </div>
+
+        <hr class="mt-0 mb-2">
+
+        <!-- BASIC DETAILS -->
+        <p class="mb-1"><strong>Teacher:</strong> {{ report.teacher.first_name }} {{ report.teacher.surname }}</p>
+
+        <p class="mb-1">
+          <strong>Student:</strong>
+          {% if report.student %}
+            {{ report.student.first_name }} {{ report.student.last_name }}
+          {% else %}
+            <em class="text-muted">N/A</em>
+          {% endif %}
+        </p>
+
+        <hr class="my-2">
+
+        <!-- PREVIEW OF REPORT -->
+        {% if report.content %}
+          <p class="report-preview">{{ report.content }}</p>
+        {% else %}
+          <p class="text-muted fst-italic">📎 File attachment only</p>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- MODAL -->
+    <div class="modal fade" id="reportModal{{ report.id }}" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content formal-report-paper">
+
+          <div class="modal-header border-bottom">
+            <h5 class="modal-title fw-bold text-primary">
+              📝 {{ report.report_type | capitalize }} Report
+            </h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+          </div>
+
+          <div class="modal-body">
+
+            <div class="mb-3">
+              <p><strong>Teacher:</strong> {{ report.teacher.first_name }} {{ report.teacher.surname }}</p>
+
+              <p>
+                <strong>Student:</strong>
+                {% if report.student %}
+                  {{ report.student.first_name }} {{ report.student.last_name }}
+                {% else %}
+                  <em class="text-muted">N/A</em>
+                {% endif %}
+              </p>
+
+              <p>
+                <strong>Date Submitted:</strong>
+                {{ report.submitted_at | datefmt("%B %d, %Y %I:%M %p") }}
+              </p>
+            </div>
+
+            <hr>
+
+            <!-- FILE ATTACHMENT -->
+            {% if report.file_path %}
+              <div class="mb-3">
+                <strong>Attached File:</strong><br>
+                <a href="{{ url_for('static', filename=report.file_path) }}"
+                  target="_blank"
+                  class="btn btn-outline-primary btn-sm mt-1">
+                  📎 Open Attached File
+                </a>
+              </div>
+            {% endif %}
+
+            <!-- TEXT CONTENT -->
+            {% if report.content %}
+              <h6 class="fw-bold mb-2">Report Details:</h6>
+              <p class="report-full">{{ report.content }}</p>
+            {% endif %}
+
+          </div>
+
+          <div class="modal-footer d-flex justify-content-between">
+            <small class="text-muted">Report ID: {{ report.id }}</small>
+
+            <form method="POST"
+                  action="{{ url_for('delete_report', report_id=report.id) }}"
+                  onsubmit="return confirm('Delete this report?');">
+              <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+            </form>
+          </div>
+
+        </div>
+      </div>
+    </div>
+
+    {% endfor %}
+  </div>
+
+  {% else %}
+  <div class="alert alert-info text-center mt-4">
+    No reports available.
+  </div>
+  {% endif %}
+</div>
+
+<!-- STYLES -->
+<style>
+  body {
+    background-color: #f5f7fa;
+  }
+
+  .school-report-card {
+    background: #ffffff;
+    border: 1px solid #dcdcdc;
+    border-radius: 8px;
+    min-height: 180px;
+    transition: box-shadow 0.2s ease;
+  }
+
+  .school-report-card:hover {
+    box-shadow: 0 6px 14px rgba(0,0,0,0.15);
+  }
+
+  .report-preview {
+    font-size: 14px;
+    color: #333;
+    max-height: 70px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .formal-report-paper {
+    background: #ffffff;
+    padding: 18px;
+    border-radius: 10px;
+    border: 1px solid #ccc;
+    line-height: 1.7;
+  }
+
+  .report-full {
+    white-space: pre-wrap;
+  }
+</style>
+
+{% endblock %}

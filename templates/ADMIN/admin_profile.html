@@ -1,0 +1,157 @@
+{% extends "ADMIN/admin_base.html" %}
+{% block content %}
+
+<style>
+  body {
+    background: #f3f6fc;
+  }
+
+  .profile-container {
+    max-width: 950px;
+    margin: auto;
+    padding-top: 30px;
+  }
+
+  /* 🔵 HEADER CARD */
+  .profile-header {
+    background: white;
+    padding: 40px 30px;
+    border-radius: 18px;
+    text-align: center;
+    box-shadow: 0 6px 22px rgba(0,0,0,0.10);
+    position: relative;
+  }
+
+  /* 🖼️ Profile Image */
+  .profile-img {
+    width: 140px;
+    height: 140px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 6px solid white;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.15);
+    margin-top: -90px;
+  }
+
+  .edit-btn {
+    position: absolute;
+    top: 20px;
+    right: 20px;
+  }
+
+  .name-title {
+    margin-top: 15px;
+    font-size: 2rem;
+    font-weight: 700;
+    color: #1e293b;
+  }
+
+  .role {
+    color: #64748b;
+    font-size: 1.1rem;
+    margin-top: 4px;
+  }
+
+  /* ⚪ INFO SECTION */
+  .info-card {
+    background: white;
+    padding: 35px 40px;
+    margin-top: 25px;
+    border-radius: 16px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.08);
+  }
+
+  .info-row {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 18px;
+    font-size: 1.05rem;
+  }
+
+  .info-row span:first-child {
+    color: #64748b;
+    font-weight: 600;
+  }
+
+  .info-row span:last-child {
+    font-weight: 500;
+    color: #1e293b;
+  }
+
+  /* 📱 Mobile */
+  @media (max-width: 700px) {
+    .info-row {
+      display: block;
+      margin-bottom: 25px;
+    }
+  }
+</style>
+
+<div class="profile-container">
+
+  <!-- 🔵 HEADER & AVATAR -->
+  <div class="profile-header">
+
+    <a href="{{ url_for('admin_edit_profile') }}"
+       class="btn btn-outline-primary edit-btn">
+      <i class="bi bi-pencil-square"></i> Edit
+    </a>
+
+    <img class="profile-img"
+         src="{% if details.profile_image %}
+                {{ url_for('static', filename='uploads/admin_profiles/' ~ details.profile_image) }}
+              {% else %}
+                {{ url_for('static', filename='uploads/default.png') }}
+              {% endif %}">
+
+    <div class="name-title">
+      {{ admin.first_name }} {{ admin.surname }}
+    </div>
+
+    <div class="role">Administrator</div>
+
+  </div>
+
+  <!-- ⚪ INFORMATION CARD -->
+  <div class="info-card">
+
+    <div class="info-row">
+      <span>Username:</span>
+      <span>{{ admin.username }}</span>
+    </div>
+
+    <div class="info-row">
+      <span>Email Address:</span>
+      <span>{{ admin.email or "Not set" }}</span>
+    </div>
+
+    <div class="info-row">
+      <span>Mobile Number:</span>
+      <span>{{ details.mobile }}</span>
+    </div>
+
+    <div class="info-row">
+      <span>Gender:</span>
+      <span>{{ details.gender }}</span>
+    </div>
+
+    <div class="info-row">
+      <span>Birthdate:</span>
+      <span>{{ details.birth_date }}</span>
+    </div>
+
+    <div class="info-row">
+      <span>Age:</span>
+      <span>{{ details.age }}</span>
+    </div>
+
+    <div class="info-row">
+      <span>Address:</span>
+      <span>{{ details.street }}, {{ details.barangay }}</span>
+    </div>
+
+  </div>
+
+</div>
+
+{% endblock %}

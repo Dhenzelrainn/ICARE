@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Medium Fruits - Round 1</title>
+
+<style>
+    body {
+        font-family: "Poppins", sans-serif;
+        background: linear-gradient(135deg,#7DECB1,#B5FFFC);
+        margin: 0;
+        padding: 0;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        height: 100vh;
+    }
+
+    .container {
+        width: 92%;
+        max-width: 420px;
+        background: rgba(255,255,255,0.12);
+        padding: 25px;
+        border-radius: 16px;
+        box-shadow: 0 8px 20px rgba(0,0,0,0.12);
+        text-align: center;
+    }
+
+    .top-bar {
+        display: flex;
+        justify-content: space-between;
+        font-size: 15px;
+        font-weight: 700;
+        margin-bottom: 12px;
+        color: #033;
+    }
+
+    .title {
+        font-size: 28px;
+        font-weight: 900;
+        color: #033;
+        margin-bottom: 10px;
+    }
+
+    .emoji-box {
+        font-size: 120px;
+        margin: 18px 0;
+    }
+
+    .instruction {
+        font-size: 18px;
+        font-weight: 700;
+        color: #033;
+        margin-bottom: 14px;
+    }
+
+    .options {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+        margin-bottom: 14px;
+    }
+
+    .option {
+        background: white;
+        padding: 16px;
+        border-radius: 12px;
+        font-size: 20px;
+        font-weight: 700;
+        cursor: pointer;
+        color: #033;
+        border: 2px solid #1E90FF;
+        transition: 0.15s;
+    }
+
+    .option:hover {
+        transform: scale(1.05);
+        background: #e8f3ff;
+    }
+
+    #feedback {
+        min-height: 26px;
+        font-size: 20px;
+        font-weight: 800;
+        margin-top: 8px;
+    }
+
+    .next-btn {
+        padding: 12px 22px;
+        font-size: 18px;
+        border: none;
+        border-radius: 12px;
+        background: #1E90FF;
+        color: white;
+        cursor: pointer;
+        display: none;
+        font-weight: 800;
+        margin-top: 10px;
+    }
+
+    .back-btn {
+        margin-top: 16px;
+        padding: 10px 20px;
+        border-radius: 10px;
+        font-size: 18px;
+        font-weight: 700;
+        background: #69c6ff;
+        border: none;
+        cursor: pointer;
+        color:#033;
+    }
+</style>
+</head>
+
+<body>
+<div class="container">
+
+    <div class="top-bar">
+        <div>⏱️ Time: <span id="timer">15</span></div>
+        <div>⭐ Score: <span id="score">0</span></div>
+        <div>❌ Mali: <span id="mistakes">0</span>/2</div>
+    </div>
+
+    <div class="title">Medium Fruits — Round 1</div>
+
+    <div class="emoji-box" id="emoji">🍒</div>
+    <div class="instruction" id="instruction">Alin dito ang tamang prutas?</div>
+
+    <div class="options" id="options"></div>
+
+    <div id="feedback"></div>
+
+    <button class="next-btn" id="nextButton">Next</button>
+    <button class="back-btn" onclick="location.href='mediumfruits.html'">Back</button>
+</div>
+
+<script>
+/* MEDIUM FRUITS – ENGLISH WORDS */
+const items = [
+    { emoji:"🍒", word:"cherry" },
+    { emoji:"🍑", word:"peach" },
+    { emoji:"🥝", word:"kiwi" },
+    { emoji:"🍐", word:"pear" },
+    { emoji:"🍉", word:"watermelon" },
+    { emoji:"🌶️", word:"chili" },
+    { emoji:"🥒", word:"cucumber" },
+    { emoji:"🥥", word:"coconut" },
+    { emoji:"🍋", word:"lemon" },
+    { emoji:"🍏", word:"green apple" }
+];
+
+let index = 0;
+let score = 0;
+let mistakes = 0;
+let timeLeft = 15;
+let timer;
+
+function speak(text){
+    const msg = new SpeechSynthesisUtterance(text);
+    msg.lang = "tl-PH";
+    speechSynthesis.cancel();
+    speechSynthesis.speak(msg);
+}
+
+function startTimer(){
+    clearInterval(timer);
+    timeLeft = 15;
+    document.getElementById("timer").textContent = timeLeft;
+
+    timer = setInterval(()=>{
+        timeLeft--;
+        document.getElementById("timer").textContent = timeLeft;
+
+        if(timeLeft <= 0){
+            clearInterval(timer);
+            handleIncorrect("Ubos na ang oras!");
+        }
+    },1000);
+}
+
+function loadItem(){
+    const item = items[index];
+
+    document.getElementById("emoji").textContent = item.emoji;
+    document.getElementById("instruction").textContent = "Alin dito ang tamang prutas?";
+    speak("Alin dito ang tamang prutas?");
+
+    let choices = [item.word];
+    while(choices.length < 4){
+        let w = items[Math.floor(Math.random()*items.length)].word;
+        if(!choices.includes(w)) choices.push(w);
+    }
+    choices.sort(()=>Math.random()-0.5);
+
+    const box = document.getElementById("options");
+    box.innerHTML = "";
+
+    choices.forEach(opt=>{
+        const div = document.createElement("div");
+        div.className = "option";
+        div.textContent = opt;
+        div.onclick = ()=>select(opt === item.word);
+        box.appendChild(div);
+    });
+
+    document.getElementById("feedback").textContent = "";
+    document.getElementById("nextButton").style.display = "none";
+
+    startTimer();
+}
+
+function select(correct){
+    clearInterval(timer);
+    const fb = document.getElementById("feedback");
+
+    if(correct){
+        score++;
+        fb.textContent = "Tama!";
+        fb.style.color = "green";
+        speak("Tama!");
+    } else {
+        mistakes++;
+        fb.textContent = "Mali!";
+        fb.style.color = "red";
+        speak("Mali!");
+        if(mistakes >= 2){
+            fb.textContent = "Talo! Subukan muli.";
+            return;
+        }
+    }
+
+    document.getElementById("score").textContent = score;
+    document.getElementById("mistakes").textContent = mistakes;
+    document.getElementById("nextButton").style.display = "inline-block";
+
+    document.querySelectorAll(".option").forEach(o=>o.onclick=null);
+}
+
+document.getElementById("nextButton").onclick = ()=>{
+    index++;
+    if(index >= items.length){
+        alert("Round Complete!");
+        location.href = "mediumfruits.html";
+        return;
+    }
+    loadItem();
+};
+
+loadItem();
+</script>
+
+</body>
+</html>

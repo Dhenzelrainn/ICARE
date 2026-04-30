@@ -1,0 +1,183 @@
+{% extends "SUPERADMIN/superadmin_base.html" %}
+{% block content %}
+
+<!-- CLEAR BUTTON CSS -->
+<style>
+.clear-btn {
+    position:absolute;
+    right:10px;
+    top:50%;
+    transform:translateY(-50%);
+    cursor:pointer;
+    font-size:18px;
+    color:#888;
+    display:none;
+}
+.clear-btn.show {
+    display:block;
+}
+
+/* FORCE ACTION COLUMN TO BE SMALL */
+.table-actions {
+    width: 260px !important;
+    white-space: nowrap;
+}
+
+/* UNIFORM ACTION BUTTONS + SPACING */
+.table-actions .action-buttons {
+    display: flex;
+    justify-content: center;
+    gap: 0.5rem;
+}
+
+.table-actions .action-buttons > * {
+    flex: 1 1 0;
+}
+
+.table-actions .action-buttons .btn {
+    width: 100%;
+}
+</style>
+
+<!-- PAGE HEADER -->
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h3>Admin Accounts</h3>
+
+    <div>
+        <a href="{{ url_for('superadmin_archived_admins') }}" class="btn btn-secondary">
+            Archived Admins
+        </a>
+
+        <a href="{{ url_for('super_admin_dashboard') }}" class="btn btn-primary">
+            + Add Admin
+        </a>
+    </div>
+</div>
+
+<div class="card p-3">
+
+    <!-- SEARCH BAR -->
+    <div class="position-relative mb-3">
+        <input 
+            type="text"
+            id="searchAdmin"
+            class="form-control pe-5"
+            placeholder="Search admin..."
+            value="{{ search_query }}"
+        >
+
+        <span 
+            id="clearAdminSearch"
+            class="clear-btn {% if search_query %}show{% endif %}"
+        >×</span>
+    </div>
+
+    <div class="table-responsive">
+      <table class="table table-striped align-middle">
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Username</th>
+                <th>Name</th>
+                <th>Status</th>
+                <th>Created</th>
+                <th class="table-actions text-center">Actions</th>
+            </tr>
+        </thead>
+
+        <tbody>
+          {% for a in admins %}
+            <tr>
+              <td>{{ a.id }}</td>
+
+              {# FIX: use dict access for username #}
+              <td>{{ a['username'] or '—' }}</td>
+
+              <td>{{ a.first_name }} {{ a.surname }}</td>
+
+              <td>
+                {% if a.role == 'Admin' %}
+                    <span class="badge bg-success">Active</span>
+                {% else %}
+                    <span class="badge bg-secondary">Inactive</span>
+                {% endif %}
+              </td>
+
+              <!-- FIXED: Supabase timestamp string -->
+              <td>{{ a.created_at[:10] if a.created_at else "" }}</td>
+
+              <td class="table-actions">
+                <div class="action-buttons">
+
+                    <!-- VIEW -->
+                    <a href="{{ url_for('superadmin_view_admin', uid=a.id) }}"
+                       class="btn btn-sm btn-info text-white">
+                       View
+                    </a>
+
+                    <!-- EDIT -->
+                    <a href="#" class="btn btn-sm btn-warning text-dark disabled">
+                        Edit
+                    </a>
+
+                    {% if a.role == 'Admin' %}
+                    <!-- ARCHIVE -->
+                    <form method="post" action="{{ url_for('superadmin_archive_admin', uid=a.id) }}">
+                        <button class="btn btn-sm btn-secondary" type="submit">
+                            Archive
+                        </button>
+                    </form>
+                    {% endif %}
+
+                    <!-- RESET PW -->
+                    <form method="post" action="{{ url_for('superadmin_reset_admin_password', uid=a.id) }}">
+                        <button class="btn btn-sm btn-primary" type="submit">
+                            Reset PW
+                        </button>
+                    </form>
+
+                </div>
+              </td>
+            </tr>
+          {% else %}
+            <tr><td colspan="6" class="text-center">No admin accounts</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+</div>
+
+<!-- SEARCH SCRIPT -->
+<script>
+const searchInput = document.getElementById("searchAdmin");
+const clearBtn = document.getElementById("clearAdminSearch");
+
+// ENTER SEARCH
+searchInput.addEventListener("keydown", function(e){
+    if(e.key === "Enter"){
+        e.preventDefault();
+        applySearch();
+    }
+});
+
+// Show/hide clear button
+searchInput.addEventListener("input", () => {
+    clearBtn.style.display = searchInput.value.length > 0 ? "block" : "none";
+});
+
+// Clear search
+clearBtn.addEventListener("click", () => {
+    searchInput.value = "";
+    applySearch();
+});
+
+// Apply Search
+function applySearch(){
+    const q = encodeURIComponent(searchInput.value.trim());
+    let url = "?";
+    if(q) url += "search=" + q;
+    window.location.href = url;
+}
+</script>
+
+{% endblock %}

@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Animals — Hard • Round 1</title>
+
+<style>
+*{box-sizing:border-box;font-family:Poppins,Arial;}
+body{
+  margin:0;padding:20px;
+  background:linear-gradient(135deg,#7DECB1,#B5FFFC);
+  text-align:center;
+}
+
+.back{
+  position:fixed;left:14px;top:14px;
+  background:#69c6ff;padding:10px 14px;border-radius:10px;
+  color:#032a47;font-weight:800;text-decoration:none;
+  box-shadow:0 5px 10px rgba(0,0,0,.2);
+}
+
+h1{
+  margin-top:40px;
+  font-size:38px;font-weight:900;color:#033;
+}
+
+.meta{
+  display:flex;justify-content:center;gap:22px;
+  margin-top:8px;font-weight:700;font-size:18px;
+}
+
+#instruction{
+  margin-top:18px;
+  font-size:24px;font-weight:700;color:#033;
+}
+
+#emojiBox{
+  font-size:140px;
+  margin-top:20px;
+}
+
+.row{
+  display:flex;justify-content:center;gap:20px;
+  margin-top:28px;flex-wrap:wrap;
+}
+
+.choice{
+  width:180px;height:180px;
+  background:white;border-radius:18px;
+  font-size:32px;font-weight:700;
+  display:flex;align-items:center;justify-content:center;
+  cursor:pointer;transition:.12s;
+  box-shadow:0 12px 24px rgba(0,0,0,.18);
+}
+.choice:hover{ transform:scale(1.06); }
+
+#feedback{
+  height:32px;margin-top:16px;
+  font-size:22px;font-weight:800;
+}
+
+#nextBtn{
+  display:none;margin-top:18px;
+  padding:12px 26px;border:none;border-radius:12px;
+  background:#1E90FF;color:white;font-size:20px;
+  cursor:pointer;
+}
+</style>
+</head>
+<body>
+
+<a class="back" href="hardanimals.html">← Back</a>
+
+<h1>Animals — Hard • Round 1</h1>
+
+<div class="meta">
+  <div id="progress">Item 1 of 10</div>
+  <div id="timer">⏳ 30s</div>
+  <div id="score">Score: 0</div>
+  <div id="mistakes">Mistakes: 0 / 2</div>
+</div>
+
+<div id="instruction">Anong hayop ito?</div>
+
+<div id="emojiBox">🦚</div>
+
+<div class="row" id="choices"></div>
+
+<div id="feedback"></div>
+
+<button id="nextBtn">Next</button>
+
+<script>
+/* CONFIG */
+const ROUND_KEY = "hardanimals_r1";
+const TIME_LIMIT = 30;
+const MAX_MISTAKES = 2;
+const TOTAL = 10;
+
+const ITEMS = [
+  { q:"Peacock", emoji:"🦚", answer:"Peacock", wrong:["Parrot","Swan","Dove"] },
+  { q:"Flamingo", emoji:"🦩", answer:"Flamingo", wrong:["Swan","Duck","Rooster"] },
+  { q:"Llama", emoji:"🦙", answer:"Llama", wrong:["Goat","Ram","Camel"] },
+  { q:"Dromedary", emoji:"🐪", answer:"Dromedary", wrong:["Camel","Llama","Goat"] },
+  { q:"Bison", emoji:"🦬", answer:"Bison", wrong:["Bull","Ox","Cow"] },
+  { q:"Turkey", emoji:"🦃", answer:"Turkey", wrong:["Rooster","Duck","Dove"] },
+  { q:"Parrot", emoji:"🦜", answer:"Parrot", wrong:["Bird","Dove","Peacock"] },
+  { q:"Swan", emoji:"🦢", answer:"Swan", wrong:["Dove","Duck","Heron"] },
+  { q:"Badger", emoji:"🦡", answer:"Badger", wrong:["Fox","Raccoon","Wolf"] },
+  { q:"Beaver", emoji:"🦫", answer:"Beaver", wrong:["Hamster","Mouse","Rabbit"] }
+];
+
+/* STATE */
+let index=0, score=0, mistakes=0, timeLeft=TIME_LIMIT, timer=null;
+
+const progress = document.getElementById("progress");
+const timerDiv = document.getElementById("timer");
+const scoreDiv = document.getElementById("score");
+const mistakesDiv = document.getElementById("mistakes");
+const emojiBox = document.getElementById("emojiBox");
+const choicesDiv = document.getElementById("choices");
+const feedback = document.getElementById("feedback");
+const nextBtn = document.getElementById("nextBtn");
+
+/* SPEAK */
+function speak(t){
+  const u = new SpeechSynthesisUtterance(t);
+  u.lang = "tl-PH"; speechSynthesis.cancel(); speechSynthesis.speak(u);
+}
+
+/* TIMER */
+function startTimer(){
+  clearInterval(timer);
+  timeLeft = TIME_LIMIT;
+  timerDiv.textContent = "⏳ " + timeLeft + "s";
+
+  timer = setInterval(()=>{
+    timeLeft--;
+    timerDiv.textContent = "⏳ " + timeLeft + "s";
+    if(timeLeft <= 0){
+      clearInterval(timer);
+      handleWrong("Time's up!");
+    }
+  },1000);
+}
+
+/* LOAD ITEM */
+function loadItem(){
+  const item = ITEMS[index];
+
+  progress.textContent = `Item ${index+1} of ${TOTAL}`;
+  emojiBox.textContent = item.emoji;
+  feedback.textContent = "";
+  nextBtn.style.display = "none";
+
+  speak("Anong hayop ito?");
+
+  // prepare choices
+  let opts = [...item.wrong, item.answer].sort(()=>Math.random()-0.5);
+
+  choicesDiv.innerHTML = "";
+  opts.forEach(opt=>{
+    const div = document.createElement("div");
+    div.className = "choice";
+    div.textContent = opt;
+    div.onclick = ()=> checkAnswer(opt, item.answer);
+    choicesDiv.appendChild(div);
+  });
+
+  startTimer();
+}
+
+/* CHECK CHOICE */
+function checkAnswer(choice, correct){
+  clearInterval(timer);
+
+  if(choice === correct){
+    score++;
+    scoreDiv.textContent = "Score: " + score;
+    feedback.style.color = "green";
+    feedback.textContent = "Tama!";
+    speak("Tama!");
+    nextBtn.style.display = "inline-block";
+  } else {
+    handleWrong("Mali!");
+  }
+}
+
+/* WRONG HANDLING */
+function handleWrong(msg){
+  mistakes++;
+  mistakesDiv.textContent = `Mistakes: ${mistakes} / ${MAX_MISTAKES}`;
+  feedback.style.color = "red";
+  feedback.textContent = msg;
+  speak("Mali.");
+
+  if(mistakes >= MAX_MISTAKES){
+    endGame(false);
+  } else {
+    nextBtn.style.display = "inline-block";
+  }
+}
+
+/* NEXT */
+nextBtn.onclick = ()=>{
+  index++;
+  if(index >= TOTAL || mistakes >= MAX_MISTAKES){
+    endGame(true);
+  } else loadItem();
+};
+
+/* END */
+function endGame(win){
+  clearInterval(timer);
+  feedback.style.color = win ? "green" : "red";
+  feedback.textContent = win ? "Panalo ka! 🎉" : "Talo ka.";
+
+  if(win){
+    let save = JSON.parse(localStorage.getItem("animalProgress")) || {};
+    save.hard = save.hard || {};
+    save.hard.r1 = true;
+    localStorage.setItem("animalProgress", JSON.stringify(save));
+  }
+
+  setTimeout(()=> location.href = "hardanimals.html", 1200);
+}
+
+/* INIT */
+loadItem();
+</script>
+
+</body>
+</html>

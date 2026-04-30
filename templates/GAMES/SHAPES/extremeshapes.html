@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Extreme Shapes — Choose Round</title>
+
+<style>
+*{box-sizing:border-box;font-family:Poppins,Arial;}
+body{
+  margin:0;
+  background:linear-gradient(135deg,#7DECB1,#B5FFFC);
+  min-height:100vh;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  text-align:center;
+  padding:20px;
+}
+
+.back{
+  position:fixed;
+  left:14px;
+  top:14px;
+  background:#69c6ff;
+  padding:10px 16px;
+  border-radius:12px;
+  text-decoration:none;
+  color:#032a47;
+  font-weight:800;
+  font-size:18px;
+  box-shadow:0 6px 12px rgba(0,0,0,.25);
+}
+
+h1{
+  font-size:40px;
+  font-weight:900;
+  color:#033;
+  margin-bottom:30px;
+}
+
+.rounds{
+  width:100%;
+  max-width:420px;
+  display:flex;
+  flex-direction:column;
+  gap:20px;
+}
+
+.round-btn{
+  width:100%;
+  padding:20px;
+  border:none;
+  border-radius:18px;
+  font-size:22px;
+  font-weight:800;
+  cursor:pointer;
+  background:#1E90FF;
+  color:#fff;
+  box-shadow:0 10px 20px rgba(0,0,0,.18);
+  transition:.15s;
+}
+.round-btn:hover{ transform:scale(1.04); }
+
+.lock{
+  background:#999999;
+  color:#eeeeee;
+  cursor:not-allowed;
+  box-shadow:none;
+}
+
+.note{
+  margin-top:18px;
+  font-size:16px;
+  font-weight:600;
+  color:#033;
+}
+</style>
+</head>
+
+<body>
+
+<a class="back" href="/shapes">← Back</a>
+
+<h1>Extreme Shapes — Choose Round</h1>
+
+<div class="rounds">
+  <button id="r1" class="round-btn">Round 1</button>
+  <button id="r2" class="round-btn">Round 2</button>
+  <button id="r3" class="round-btn">Round 3</button>
+</div>
+
+<div class="note">Finish a round to unlock the next.</div>
+
+<script>
+/* ---------------- SAVE FIX ---------------- */
+function fixShapesSave(){
+  const def = {
+    easy:{r1:false,r2:false,r3:false},
+    medium:{r1:false,r2:false,r3:false},
+    hard:{r1:false,r2:false,r3:false},
+    extreme:{r1:false,r2:false,r3:false}
+  };
+
+  let saved;
+  try{ saved = JSON.parse(localStorage.getItem("shapesProgress")); }
+  catch{ saved = null; }
+
+  if (!saved){
+    localStorage.setItem("shapesProgress", JSON.stringify(def));
+    return def;
+  }
+
+  return saved;
+}
+
+const prog = fixShapesSave();
+
+/* ---------------- BUTTON HOOKS ---------------- */
+const r1 = document.getElementById("r1");
+const r2 = document.getElementById("r2");
+const r3 = document.getElementById("r3");
+
+/* ROUND 1 → requires Hard Round 3 */
+if (prog.hard && prog.hard.r3){
+  r1.onclick = ()=> location.href = "/shapes/extremeshapes_r1";
+} else {
+  r1.classList.add("lock");
+  r1.disabled = true;
+}
+
+/* ROUND 2 → requires Extreme Round 1 */
+if (prog.extreme && prog.extreme.r1){
+  r2.onclick = ()=> location.href = "/shapes/extremeshapes_r2";
+} else {
+  r2.classList.add("lock");
+  r2.disabled = true;
+}
+
+/* ROUND 3 → requires Extreme Round 2 */
+if (prog.extreme && prog.extreme.r2){
+  r3.onclick = ()=> location.href = "/shapes/extremeshapes_r3";
+} else {
+  r3.classList.add("lock");
+  r3.disabled = true;
+}
+</script>
+
+</body>
+</html>

@@ -1,0 +1,82 @@
+{% extends "ADMIN/admin_base.html" %}
+{% block content %}
+
+<div class="container-fluid">
+
+  <!-- 🔹 Admin Profile Card -->
+<div class="d-flex align-items-center mb-4 mt-3 p-3 shadow-sm rounded"
+     style="background: #f8f9fa; max-width: 100%;">
+
+  <!-- Profile Image -->
+  <a href="{{ url_for('admin_profile') }}" class="me-3" style="text-decoration: none;">
+    <img src="{% if details and details.profile_image %}
+                 {{ url_for('static', filename='uploads/admin_profiles/' ~ details.profile_image) }}
+               {% else %}
+                 {{ url_for('static', filename='uploads/default.png') }}
+               {% endif %}"
+         class="rounded-circle shadow"
+         style="width: 85px; height: 85px; object-fit: cover; cursor: pointer;">
+  </a>
+
+  <!-- Name + Role -->
+  <div>
+    <h4 class="fw-bold mb-0">{{ admin.first_name }} {{ admin.surname }}</h4>
+    <div class="text-muted">Administrator</div>
+    <a href="{{ url_for('admin_profile') }}" class="text-primary small" style="text-decoration: none;">
+      View Profile →
+    </a>
+  </div>
+
+</div>
+
+
+
+  <!-- 🔹 Header -->
+  <div class="d-flex justify-content-between align-items-center mb-3 mt-2">
+    <h2 class="fw-bold ms-4" style="padding-left: 50px;">Admin Dashboard</h2>
+  </div>
+
+  <!-- ✅ Stats Cards -->
+  <div class="row g-3 mb-4">
+    <div class="col-md-4">
+      <div class="card p-3 shadow-sm text-center">
+        <div class="fs-3 fw-bold">{{ total_teachers }}</div>
+        <div class="text-muted">Teachers</div>
+      </div>
+    </div>
+    <div class="col-md-4">
+      <div class="card p-3 shadow-sm text-center">
+        <div class="fs-3 fw-bold">{{ total_students }}</div>
+        <div class="text-muted">Students</div>
+      </div>
+    </div>
+    <div class="col-md-4">
+      <div class="card p-3 shadow-sm text-center">
+        <div class="fs-3 fw-bold">{{ total_activities }}</div>
+        <div class="text-muted">Activities</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ✅ Quick Actions -->
+  <div class="card p-4 shadow-sm">
+    <h5 class="mb-3 fw-semibold">Quick Actions</h5>
+    <div class="d-flex gap-3 flex-wrap">
+      <a href="{{ url_for('admin_students') }}" class="btn btn-primary">
+        <i class="bi bi-mortarboard"></i> Manage Students
+      </a>
+      <a href="{{ url_for('admin_teachers') }}" class="btn btn-success">
+        <i class="bi bi-people"></i> Manage Teachers
+      </a>
+      <a href="{{ url_for('admin_activities') }}" class="btn btn-warning text-white">
+        <i class="bi bi-journal-text"></i> View Activities
+      </a>
+      <a href="{{ url_for('admin_enrollment') }}" class="btn btn-info text-white">
+        <i class="bi bi-folder-check"></i> Enrollment
+      </a>
+    </div>
+  </div>
+
+</div>
+
+{% endblock %}

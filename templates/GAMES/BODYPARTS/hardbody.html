@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Body Parts – Hard</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<style>
+    * { box-sizing: border-box; font-family: "Poppins", sans-serif; }
+
+    body {
+        margin:0;
+        padding:0;
+        background: linear-gradient(135deg,#7DECB1,#B5FFFC);
+        display:flex;
+        align-items:center;
+        justify-content:center;
+        min-height:100vh;
+        text-align:center;
+    }
+
+    .card {
+        width:92%;
+        max-width:900px;
+        background:rgba(255,255,255,0.12);
+        padding:28px;
+        border-radius:16px;
+        box-shadow:0 8px 20px rgba(0,0,0,0.12);
+    }
+
+    h1 {
+        font-size:42px;
+        font-weight:900;
+        color:#03304a;
+        margin-bottom:6px;
+    }
+
+    h3 {
+        margin-top:0;
+        font-size:22px;
+        font-weight:700;
+        color:#03304a;
+    }
+
+    .round-btn {
+        width:260px;
+        padding:18px;
+        margin:12px auto;
+        border-radius:12px;
+        border:none;
+        font-size:22px;
+        font-weight:700;
+        background:#1E90FF;
+        color:white;
+        cursor:pointer;
+        transition:.15s;
+        display:block;
+    }
+    .round-btn:hover { transform:scale(1.05); }
+
+    .round-btn:disabled {
+        background:#9fc9ff;
+        color:#ececec;
+        cursor:not-allowed;
+        transform:none;
+    }
+
+    .back {
+        margin-top:20px;
+        display:inline-block;
+        text-decoration:none;
+        color:white;
+        background:#ff4f69;
+        padding:12px 18px;
+        border-radius:12px;
+        font-size:20px;
+        font-weight:700;
+    }
+
+</style>
+</head>
+
+<body>
+
+<div class="card">
+
+    <h1>Body Parts – Hard</h1>
+    <h3>Select a Round</h3>
+
+    <button id="r1" class="round-btn" onclick="go('hardbody_r1.html')">Round 1</button>
+    <button id="r2" class="round-btn" onclick="go('hardbody_r2.html')">Round 2</button>
+    <button id="r3" class="round-btn" onclick="go('hardbody_r3.html')">Round 3</button>
+
+    <a class="back" href="BodyParts.html">⬅ Back</a>
+
+</div>
+
+<script>
+function go(link){
+    location.href = link;
+}
+
+function checkUnlocks(){
+    const r1 = localStorage.getItem("hardbody_r1_done");
+    const r2 = localStorage.getItem("hardbody_r2_done");
+    const r3 = localStorage.getItem("hardbody_r3_done");
+
+    // Round 1 always unlocked
+    document.getElementById("r1").disabled = false;
+
+    // R2 unlocked after R1
+    document.getElementById("r2").disabled = !r1;
+
+    // R3 unlocked after R2
+    document.getElementById("r3").disabled = !r2;
+}
+
+checkUnlocks();
+</script>
+
+</body>
+</html>

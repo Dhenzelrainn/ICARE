@@ -1,0 +1,76 @@
+{% extends "TEACHER/teacher_Base.html" %}
+{% block content %}
+<div class="container-fluid mt-4">
+
+  <!-- 🔹 Page Title + Back Button -->
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h3 class="fw-bold">Attendance for {{ date.strftime('%B %d, %Y') }}</h3>
+    <a href="{{ url_for('teacher_attendance_calendar') }}" class="btn btn-outline-secondary">
+      <i class="bi bi-arrow-left-circle me-1"></i> Back to Calendar
+    </a>
+  </div>
+
+  <!-- 🔹 Attendance Form -->
+  <form method="POST">
+    {% for student in students %}
+      <div class="mb-3">
+        <label class="form-label">{{ student.first_name }} {{ student.last_name }}</label>
+        <select name="attendance_{{ student.id }}" class="form-select">
+          <option value="">-- Select Status --</option>
+          <option value="Present">Present</option>
+          <option value="Absent">Absent</option>
+        </select>
+      </div>
+    {% endfor %}
+    <button type="submit" class="btn btn-primary">Save Attendance</button>
+  </form>
+
+  <!-- 🔹 Saved Attendance Display -->
+  {% if saved_attendance %}
+  <div class="card mt-5 p-3 shadow-sm">
+    <h5 class="fw-bold mb-3">Saved Attendance — {{ date.strftime('%B %d, %Y') }}</h5>
+
+    <table class="table table-bordered align-middle">
+      <thead class="table-light">
+        <tr>
+          <th>Student</th>
+          <th>Status</th>
+          <th>Recorded By</th>
+          <th>Timestamp</th>
+        </tr>
+      </thead>
+
+      <tbody>
+        {% for record in saved_attendance %}
+        <tr>
+          <td>
+            {% if record.student %}
+              {{ record.student.first_name }} {{ record.student.last_name }}
+            {% else %}
+              <span class="text-danger">Unknown Student</span>
+            {% endif %}
+          </td>
+
+          <td>
+            {% if record.status == 'Present' %}
+              <span class="badge bg-success"><i class="bi bi-check-circle me-1"></i> Present</span>
+            {% elif record.status == 'Absent' %}
+              <span class="badge bg-danger"><i class="bi bi-x-circle me-1"></i> Absent</span>
+            {% else %}
+              <span class="badge bg-secondary">{{ record.status }}</span>
+            {% endif %}
+          </td>
+
+          <td>{{ record.recorded_by }}</td>
+
+          <!-- 🔥 FIXED: SAFE DATETIME FORMAT -->
+          <td>{{ record.created_at | datefmt("%I:%M %p") }}</td>
+
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

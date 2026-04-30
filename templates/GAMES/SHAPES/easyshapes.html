@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Easy — Shapes (Rounds)</title>
+
+<style>
+*{box-sizing:border-box;font-family:Poppins,Arial;}
+
+body{
+    margin:0;
+    padding:0;
+    background:linear-gradient(135deg,#7DECB1,#B5FFFC);
+    min-height:100vh;
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+    align-items:center;
+    text-align:center;
+}
+
+h1{
+    font-size:40px;
+    font-weight:800;
+    color:#033;
+    margin-bottom:25px;
+}
+
+.grid{
+    display:flex;
+    flex-direction:column;
+    gap:20px;
+    width:100%;
+    max-width:380px;
+}
+
+.btn{
+    width:100%;
+    padding:18px;
+    font-size:22px;
+    font-weight:800;
+    border:none;
+    border-radius:14px;
+    cursor:pointer;
+    background:#1E90FF;
+    color:white;
+    box-shadow:0 12px 24px rgba(0,0,0,.18);
+    transition:.15s;
+}
+
+.btn:hover{
+    transform:scale(1.06);
+}
+
+.lock{
+    background:#888;
+    color:#ddd;
+    cursor:not-allowed;
+    box-shadow:none;
+}
+
+.note{
+    margin-top:15px;
+    font-size:18px;
+    color:#033;
+    font-weight:600;
+}
+
+/* Back Button */
+.back{
+  position:fixed;
+  top:15px;
+  left:15px;
+  background:#69c6ff;
+  padding:10px 16px;
+  border-radius:10px;
+  text-decoration:none;
+  color:#032a47;
+  font-weight:800;
+  font-size:18px;
+  box-shadow:0 4px 8px rgba(0,0,0,.25);
+}
+</style>
+</head>
+
+<body>
+
+<!-- FIXED: Correct Flask path -->
+<a class="back" href="/shapes">← Back</a>
+
+<h1>Easy Shapes — Choose Round</h1>
+
+<div class="grid">
+    <button id="r1" class="btn">Round 1</button>
+    <button id="r2" class="btn">Round 2</button>
+    <button id="r3" class="btn">Round 3</button>
+</div>
+
+<div class="note">Finish a round to unlock the next.</div>
+
+<script>
+/* =========================================================
+      AUTO-FIX SYSTEM FOR shapesProgress
+========================================================= */
+function fixShapesSave(){
+    const defaultSave = {
+        easy:{r1:false,r2:false,r3:false},
+        medium:{r1:false,r2:false,r3:false},
+        hard:{r1:false,r2:false,r3:false},
+        extreme:{r1:false,r2:false,r3:false}
+    };
+
+    let raw = localStorage.getItem("shapesProgress");
+    let saved;
+
+    try { saved = JSON.parse(raw); }
+    catch(e){ saved = null; }
+
+    if(!saved || typeof saved !== "object"){
+        localStorage.setItem("shapesProgress", JSON.stringify(defaultSave));
+        return defaultSave;
+    }
+
+    ["easy","medium","hard","extreme"].forEach(level=>{
+        if(!saved[level] || typeof saved[level] !== "object"){
+            saved[level] = {r1:false,r2:false,r3:false};
+        }
+
+        ["r1","r2","r3"].forEach(r=>{
+            if(saved[level][r] !== true && saved[level][r] !== false){
+                saved[level][r] = false;
+            }
+        });
+    });
+
+    localStorage.setItem("shapesProgress", JSON.stringify(saved));
+    return saved;
+}
+
+let prog = fixShapesSave();
+</script>
+
+<script>
+/* =========================================================
+      ROUND BUTTON LOGIC — FIXED FOR FLASK ROUTES
+========================================================= */
+
+const r1 = document.getElementById("r1");
+const r2 = document.getElementById("r2");
+const r3 = document.getElementById("r3");
+
+function lock(btn){
+    btn.classList.add("lock");
+    btn.disabled = true;
+}
+
+/* --------------------------------------
+   ROUND 1 — always open
+   Flask route: /shapes/easyshapes_r1
+--------------------------------------- */
+r1.onclick = ()=> location.href = "/shapes/easyshapes_r1";
+
+/* --------------------------------------
+   ROUND 2 — unlock when r1 completed
+--------------------------------------- */
+if(prog.easy.r1){
+    r2.onclick = ()=> location.href = "/shapes/easyshapes_r2";
+} else {
+    lock(r2);
+}
+
+/* --------------------------------------
+   ROUND 3 — unlock when r2 completed
+--------------------------------------- */
+if(prog.easy.r2){
+    r3.onclick = ()=> location.href = "/shapes/easyshapes_r3";
+} else {
+    lock(r3);
+}
+</script>
+
+</body>
+</html>

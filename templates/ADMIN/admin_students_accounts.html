@@ -1,0 +1,168 @@
+{% extends "ADMIN/admin_base.html" %}
+{% block content %}
+
+<style>
+.clear-btn {
+    position:absolute;
+    right:10px;
+    top:50%;
+    transform:translateY(-50%);
+    cursor:pointer;
+    font-size:18px;
+    font-weight:bold;
+    color:#888;
+    display:none;
+}
+.clear-btn.show {
+    display:block;
+}
+</style>
+
+<!-- PASS show_all VALUE TO JS SAFELY -->
+<div id="accountPageInfo" data-show-all="{{ '1' if show_all else '0' }}"></div>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h2 class="fw-bold">Student Accounts</h2>
+
+    {% if show_all %}
+    <a href="{{ url_for('admin_students_accounts') }}" class="btn btn-secondary">
+        Show Active Only
+    </a>
+    {% else %}
+    <a href="{{ url_for('admin_students_accounts', show='all') }}" class="btn btn-primary">
+        Show All
+    </a>
+    {% endif %}
+</div>
+
+<div class="card shadow-sm p-3">
+
+    <!-- SEARCH BAR -->
+    <div class="position-relative w-100 mb-3">
+        <input 
+            type="text" 
+            id="searchStudent" 
+            class="form-control pe-5"
+            placeholder="Search student..."
+            value="{{ search_query }}"
+        >
+
+        <span 
+            id="clearSearch"
+            class="clear-btn {% if search_query %}show{% endif %}"
+        >×</span>
+    </div>
+
+    <table class="table table-hover align-middle">
+        <thead class="table-light">
+            <tr>
+                <th>ID</th>
+                <th>Full Name</th>
+                <th>Status</th>
+                <th>Username</th>
+                <th>Date Created</th>
+                <th style="width:240px;">Actions</th>
+            </tr>
+        </thead>
+
+        <tbody>
+            {% for user in student_accounts %}
+            <tr>
+                <td>{{ user.id }}</td>
+                <td>{{ user.first_name }} {{ user.surname }}</td>
+
+                <td>
+                    {% if user.is_active %}
+                        <span class="badge bg-success">Active</span>
+                    {% else %}
+                        <span class="badge bg-secondary">Inactive</span>
+                    {% endif %}
+                </td>
+
+                <td>{{ user.username }}</td>
+
+                <!-- FIX: remove strftime, use universal safe formatter -->
+                <td>{{ user.created_at | datefmt('%b %d, %Y') }}</td>
+
+                <td class="d-flex gap-2">
+
+                    <a href="{{ url_for('edit_student_account', id=user.id) }}" 
+                       class="btn btn-warning btn-sm">
+                        Edit
+                    </a>
+
+                    {% if user.is_active %}
+                        <a href="{{ url_for('deactivate_student_account', id=user.id) }}" 
+                           class="btn btn-secondary btn-sm">
+                            Deactivate
+                        </a>
+                    {% else %}
+                        <a href="{{ url_for('activate_student_account', id=user.id) }}" 
+                           class="btn btn-success btn-sm">
+                            Activate
+                        </a>
+                    {% endif %}
+
+                    <form action="{{ url_for('delete_student_account', id=user.id) }}" 
+                          method="POST"
+                          onsubmit="return confirm('Delete this student?');">
+                        <button class="btn btn-danger btn-sm">Delete</button>
+                    </form>
+
+                </td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="6" class="text-center text-muted">No student accounts found.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+</div>
+
+<script>
+// REAL WORKING SEARCH SYSTEM
+
+const searchInput = document.getElementById("searchStudent");
+const clearBtn = document.getElementById("clearSearch");
+
+// ENTER to search
+searchInput.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") {
+        e.preventDefault();
+        applySearch();
+    }
+});
+
+// Show/hide "X"
+searchInput.addEventListener("input", function () {
+    clearBtn.classList.toggle("show", this.value.length > 0);
+});
+
+// CLEAR button
+clearBtn.addEventListener("click", function () {
+    searchInput.value = "";
+    applySearch();
+});
+
+// APPLY SEARCH
+function applySearch() {
+    const query = encodeURIComponent(searchInput.value.trim());
+    const showAll = document.getElementById("accountPageInfo").dataset.showAll === "1";
+
+    let url = "?";
+
+    if (showAll) {
+        url += "show=all&";
+    }
+
+    if (query) {
+        url += "search=" + query;
+    }
+
+    window.location.href = url;
+}
+</script>
+
+{% endblock %}
