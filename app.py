@@ -1423,7 +1423,7 @@ def admin_teachers():
 
 
 @app.route('/admin/reports')
-@login_required
+@admin_required
 def admin_reports():
     if session.get('role') != 'Admin':
         return "Unauthorized", 403
