@@ -142,38 +142,86 @@ def init_superadmin():
 
 
 def init_sections():
-    """Ensure default sections (A, B) exist in Supabase and link AdminStudent rows."""
+    """Ensure default sections exist and safely link AdminStudent rows."""
     default_sections = ["A", "B"]
 
+    # 1) Make sure default sections exist
     for name in default_sections:
-        check = supabase.table("section").select("id").eq("name", name).execute().data
-        if not check:
-            supabase.table("section").insert({"name": name}).execute()
-            print(f"✅ Created section {name}")
+        try:
+            check_res = supabase.table("section") \
+                .select("id") \
+                .eq("name", name) \
+                .execute()
 
-    # Fetch all students without section_id but with section text
-    students_res = supabase.table("admin_student") \
-        .select("*") \
-        .is_("section_id", None) \
-        .execute()
+            existing_sections = check_res.data or []
 
-    students = students_res.data or []
+            if not existing_sections:
+                supabase.table("section").insert({
+                    "name": name
+                }).execute()
+                print(f"✅ Created section {name}")
 
-    if not students:
+        except Exception as e:
+            print(f"⚠ Failed checking/creating section {name}: {e}")
+
+    # 2) Fetch students without section_id
+    try:
+        students_res = supabase.table("admin_student") \
+            .select("*") \
+            .is_("section_id", None) \
+            .execute()
+
+        students = students_res.data or []
+
+    except Exception as e:
+        print(f"⚠ Failed loading admin_student rows: {e}")
         return
 
-    # For each student, get matching section.id and update
+    if not students:
+        print("✅ No AdminStudent rows need section linking.")
+        return
+
+    linked_count = 0
+
+    # 3) Link each student to matching section
     for s in students:
-        if not s.get("section"):
+        section_name = (s.get("section") or "").strip()
+
+        if not section_name:
             continue
 
-        sec = supabase.table("section").select("*").eq("name", s["section"]).maybe_single().execute().data
-        if sec:
+        try:
+            # Use execute() instead of maybe_single() to avoid NoneType crashes
+            sec_res = supabase.table("section") \
+                .select("*") \
+                .eq("name", section_name) \
+                .execute()
+
+            sections = sec_res.data or []
+
+            # If section does not exist, create it
+            if not sections:
+                created_res = supabase.table("section").insert({
+                    "name": section_name
+                }).execute()
+
+                sec = created_res.data[0] if created_res.data else None
+            else:
+                sec = sections[0]
+
+            if not sec:
+                continue
+
             supabase.table("admin_student").update({
                 "section_id": sec["id"]
             }).eq("id", s["id"]).execute()
 
-    print(f"✅ Linked {len(students)} AdminStudent rows to proper section_id.")
+            linked_count += 1
+
+        except Exception as e:
+            print(f"⚠ Failed linking student id={s.get('id')} to section '{section_name}': {e}")
+
+    print(f"✅ Linked {linked_count} AdminStudent rows to section_id.")
 
 
 
@@ -360,7 +408,101 @@ def login():
     return render_template("Login.html")
 
 
+@app.post('/api/mobile-login')
+def mobile_login():
+    data = request.get_json(silent=True) or {}
 
+    username = (data.get("username") or "").strip()
+    password = (data.get("password") or "").strip()
+
+    if not username or not password:
+        return jsonify({
+            "success": False,
+            "message": "Username and password are required."
+        }), 400
+
+    try:
+        # -------------------------------
+        # 1) TEACHERS
+        # -------------------------------
+        teacher_res = (
+            supabase.table("teachers")
+            .select("*")
+            .eq("username", username)
+            .maybe_single()
+            .execute()
+        )
+
+        teacher = teacher_res.data if teacher_res and teacher_res.data else None
+
+        if teacher:
+            stored_pw = teacher.get("password", "")
+
+            if not (check_password_hash(stored_pw, password) or stored_pw == password):
+                return jsonify({
+                    "success": False,
+                    "message": "Incorrect password."
+                }), 401
+
+            return jsonify({
+                "success": True,
+                "message": "Login successful.",
+                "user": {
+                    "id": teacher.get("id"),
+                    "username": teacher.get("username"),
+                    "first_name": teacher.get("first_name"),
+                    "middle_name": teacher.get("middle_name"),
+                    "surname": teacher.get("surname"),
+                    "role": "Teacher"
+                }
+            }), 200
+
+        # -------------------------------
+        # 2) ADMINS, SUPERADMINS, STUDENTS
+        # -------------------------------
+        user_res = (
+            supabase.table("users")
+            .select("*")
+            .eq("username", username)
+            .maybe_single()
+            .execute()
+        )
+
+        user = user_res.data if user_res and user_res.data else None
+
+        if user:
+            stored_pw = user.get("password", "")
+
+            if not (stored_pw == password or check_password_hash(stored_pw, password)):
+                return jsonify({
+                    "success": False,
+                    "message": "Incorrect password."
+                }), 401
+
+            return jsonify({
+                "success": True,
+                "message": "Login successful.",
+                "user": {
+                    "id": user.get("id"),
+                    "username": user.get("username"),
+                    "first_name": user.get("first_name"),
+                    "middle_name": user.get("middle_name"),
+                    "surname": user.get("surname"),
+                    "role": user.get("role")
+                }
+            }), 200
+
+        return jsonify({
+            "success": False,
+            "message": "Account not found."
+        }), 404
+
+    except Exception as e:
+        print("Mobile login error:", e)
+        return jsonify({
+            "success": False,
+            "message": "Server error. Please try again."
+        }), 500
 
 
 
