@@ -504,6 +504,116 @@ def mobile_login():
             "message": "Server error. Please try again."
         }), 500
 
+@app.post('/api/mobile/superadmin/admins/<int:uid>/archive')
+def mobile_superadmin_archive_admin(uid):
+    data = request.get_json(silent=True) or {}
+    requester_id = data.get("requester_id")
+
+    if not requester_id:
+        return jsonify({
+            "success": False,
+            "message": "Missing requester ID."
+        }), 400
+
+    requester_res = (
+        supabase.table("users")
+        .select("id, role")
+        .eq("id", requester_id)
+        .maybe_single()
+        .execute()
+    )
+
+    requester = requester_res.data if requester_res and requester_res.data else None
+
+    if not requester or requester.get("role") != "SuperAdmin":
+        return jsonify({
+            "success": False,
+            "message": "Unauthorized. SuperAdmin only."
+        }), 403
+
+    admin_res = (
+        supabase.table("users")
+        .select("id, role")
+        .eq("id", uid)
+        .maybe_single()
+        .execute()
+    )
+
+    admin = admin_res.data if admin_res and admin_res.data else None
+
+    if not admin:
+        return jsonify({
+            "success": False,
+            "message": "Admin not found."
+        }), 404
+
+    if admin.get("role") != "Admin":
+        return jsonify({
+            "success": False,
+            "message": "Only active admins can be archived."
+        }), 400
+
+    supabase.table("users").update({
+        "role": "InactiveAdmin"
+    }).eq("id", uid).execute()
+
+    return jsonify({
+        "success": True,
+        "message": "Admin archived successfully."
+    }), 200
+
+
+@app.post('/api/mobile/superadmin/admins/<int:uid>/reset-password')
+def mobile_superadmin_reset_admin_password(uid):
+    data = request.get_json(silent=True) or {}
+    requester_id = data.get("requester_id")
+
+    if not requester_id:
+        return jsonify({
+            "success": False,
+            "message": "Missing requester ID."
+        }), 400
+
+    requester_res = (
+        supabase.table("users")
+        .select("id, role")
+        .eq("id", requester_id)
+        .maybe_single()
+        .execute()
+    )
+
+    requester = requester_res.data if requester_res and requester_res.data else None
+
+    if not requester or requester.get("role") != "SuperAdmin":
+        return jsonify({
+            "success": False,
+            "message": "Unauthorized. SuperAdmin only."
+        }), 403
+
+    admin_res = (
+        supabase.table("users")
+        .select("id, role")
+        .eq("id", uid)
+        .maybe_single()
+        .execute()
+    )
+
+    admin = admin_res.data if admin_res and admin_res.data else None
+
+    if not admin:
+        return jsonify({
+            "success": False,
+            "message": "Admin not found."
+        }), 404
+
+    supabase.table("users").update({
+        "password": generate_password_hash("password123")
+    }).eq("id", uid).execute()
+
+    return jsonify({
+        "success": True,
+        "message": "Password reset to password123."
+    }), 200
 
 
 
@@ -3283,10 +3393,2439 @@ def super_admin_register_admin():
     return redirect(url_for("superadmins_admins"))
 
 
+@app.post('/api/mobile/superadmin/register-admin')
+def mobile_superadmin_register_admin():
+    data = request.get_json(silent=True) or {}
+
+    requester_id = data.get("requester_id")
+
+    if not requester_id:
+        return jsonify({
+            "success": False,
+            "message": "Missing requester ID."
+        }), 400
+
+    # Verify requester is SuperAdmin
+    requester_res = (
+        supabase.table("users")
+        .select("id, role")
+        .eq("id", requester_id)
+        .maybe_single()
+        .execute()
+    )
+
+    requester = requester_res.data if requester_res and requester_res.data else None
+
+    if not requester or requester.get("role") != "SuperAdmin":
+        return jsonify({
+            "success": False,
+            "message": "Unauthorized. SuperAdmin only."
+        }), 403
+
+    # Get form values
+    first_name = (data.get("first_name") or "").strip()
+    middle_name = (data.get("middle_name") or "").strip()
+    surname = (data.get("surname") or "").strip()
+
+    birth_date_str = (data.get("birth_date") or "").strip()
+    gender = (data.get("gender") or "").strip()
+    mobile = (data.get("mobile") or "").strip()
+    email = (data.get("email") or "").strip()
+
+    username = (data.get("username") or "").strip()
+    password = data.get("password") or ""
+    confirm_password = data.get("confirm_password") or ""
+
+    barangay = (data.get("barangay") or "").strip()
+    street = (data.get("street") or "").strip()
+    age = data.get("age")
+
+    # Required checks
+    required = {
+        "First name": first_name,
+        "Surname": surname,
+        "Email": email,
+        "Mobile": mobile,
+        "Barangay": barangay,
+        "Password": password,
+        "Confirm password": confirm_password,
+    }
+
+    missing = [key for key, value in required.items() if not value]
+
+    if missing:
+        return jsonify({
+            "success": False,
+            "message": "Missing: " + ", ".join(missing)
+        }), 400
+
+    if password != confirm_password:
+        return jsonify({
+            "success": False,
+            "message": "Passwords do not match."
+        }), 400
+
+    if len(password) < 6:
+        return jsonify({
+            "success": False,
+            "message": "Password must be at least 6 characters."
+        }), 400
+
+    # Unique username builder
+    base = (username or f"{first_name}{surname}").lower()
+    base = re.sub(r"[^a-z0-9]", "", base)
+
+    if not base:
+        base = "admin"
+
+    candidate = base
+    counter = 1
+
+    while True:
+        exists = (
+            supabase.table("users")
+            .select("id")
+            .eq("username", candidate)
+            .execute()
+            .data
+        )
+
+        if not exists:
+            break
+
+        candidate = f"{base}{counter}"
+        counter += 1
+
+    username = candidate
+
+    # Birth date handling
+    birth_date_iso = None
+
+    if birth_date_str:
+        try:
+            birth_date_iso = datetime.strptime(
+                birth_date_str,
+                "%Y-%m-%d"
+            ).date().isoformat()
+        except:
+            birth_date_iso = None
+
+    hashed_pw = generate_password_hash(password)
+
+    try:
+        # Insert into users table
+        user_res = supabase.table("users").insert({
+            "first_name": first_name,
+            "middle_name": middle_name,
+            "surname": surname,
+            "email": email,
+            "username": username,
+            "password": hashed_pw,
+            "role": "Admin",
+            "age": age,
+            "address": ", ".join([street, barangay]),
+            "is_active": True,
+            "created_at": datetime.utcnow().isoformat()
+        }).execute()
+
+        if not user_res.data:
+            return jsonify({
+                "success": False,
+                "message": "Failed to create admin user."
+            }), 500
+
+        new_user_id = user_res.data[0]["id"]
+
+        # Insert into admin_details table
+        details_res = supabase.table("admin_details").insert({
+            "user_id": new_user_id,
+            "birth_date": birth_date_iso,
+            "mobile": mobile,
+            "age": age,
+            "gender": gender,
+            "barangay": barangay,
+            "street": street,
+            "created_at": datetime.utcnow().isoformat()
+        }).execute()
+
+        if not details_res.data:
+            print("ADMIN DETAILS INSERT FAILED:", details_res)
+
+        return jsonify({
+            "success": True,
+            "message": "Admin created successfully.",
+            "admin": {
+                "id": new_user_id,
+                "username": username,
+                "first_name": first_name,
+                "surname": surname,
+                "role": "Admin"
+            }
+        }), 201
+
+    except Exception as e:
+        print("Mobile register admin error:", e)
+
+        return jsonify({
+            "success": False,
+            "message": str(e)
+        }), 500
+
+@app.post('/api/mobile/superadmin/admins/<int:uid>/restore')
+def mobile_superadmin_restore_admin(uid):
+    data = request.get_json(silent=True) or {}
+    requester_id = data.get("requester_id")
+
+    if not requester_id:
+        return jsonify({
+            "success": False,
+            "message": "Missing requester ID."
+        }), 400
+
+    requester_res = (
+        supabase.table("users")
+        .select("id, role")
+        .eq("id", requester_id)
+        .maybe_single()
+        .execute()
+    )
+
+    requester = requester_res.data if requester_res and requester_res.data else None
+
+    if not requester or requester.get("role") != "SuperAdmin":
+        return jsonify({
+            "success": False,
+            "message": "Unauthorized. SuperAdmin only."
+        }), 403
+
+    admin_res = (
+        supabase.table("users")
+        .select("id, role")
+        .eq("id", uid)
+        .maybe_single()
+        .execute()
+    )
+
+    admin = admin_res.data if admin_res and admin_res.data else None
+
+    if not admin:
+        return jsonify({
+            "success": False,
+            "message": "Admin not found."
+        }), 404
+
+    if admin.get("role") != "InactiveAdmin":
+        return jsonify({
+            "success": False,
+            "message": "Only archived admins can be restored."
+        }), 400
+
+    supabase.table("users").update({
+        "role": "Admin"
+    }).eq("id", uid).execute()
+
+    return jsonify({
+        "success": True,
+        "message": "Admin restored successfully."
+    }), 200
 
 
+@app.post('/api/mobile/superadmin/admins/<int:uid>/delete-permanent')
+def mobile_superadmin_delete_admin_permanent(uid):
+    data = request.get_json(silent=True) or {}
+    requester_id = data.get("requester_id")
+
+    if not requester_id:
+        return jsonify({
+            "success": False,
+            "message": "Missing requester ID."
+        }), 400
+
+    requester_res = (
+        supabase.table("users")
+        .select("id, role")
+        .eq("id", requester_id)
+        .maybe_single()
+        .execute()
+    )
+
+    requester = requester_res.data if requester_res and requester_res.data else None
+
+    if not requester or requester.get("role") != "SuperAdmin":
+        return jsonify({
+            "success": False,
+            "message": "Unauthorized. SuperAdmin only."
+        }), 403
+
+    admin_res = (
+        supabase.table("users")
+        .select("id, role")
+        .eq("id", uid)
+        .maybe_single()
+        .execute()
+    )
+
+    admin = admin_res.data if admin_res and admin_res.data else None
+
+    if not admin:
+        return jsonify({
+            "success": False,
+            "message": "Admin not found."
+        }), 404
+
+    if admin.get("role") != "InactiveAdmin":
+        return jsonify({
+            "success": False,
+            "message": "Only archived admins can be deleted permanently."
+        }), 400
+
+    supabase.table("admin_details").delete().eq("user_id", uid).execute()
+    supabase.table("users").delete().eq("id", uid).execute()
+
+    return jsonify({
+        "success": True,
+        "message": "Admin permanently deleted."
+    }), 200
 
 
+@app.post('/api/mobile/superadmin/teachers/<int:teacher_id>/archive')
+def mobile_superadmin_archive_teacher(teacher_id):
+    data = request.get_json(silent=True) or {}
+    requester_id = data.get("requester_id")
+
+    if not requester_id:
+        return jsonify({
+            "success": False,
+            "message": "Missing requester ID."
+        }), 400
+
+    requester_res = (
+        supabase.table("users")
+        .select("id, role")
+        .eq("id", requester_id)
+        .maybe_single()
+        .execute()
+    )
+
+    requester = requester_res.data if requester_res and requester_res.data else None
+
+    if not requester or requester.get("role") != "SuperAdmin":
+        return jsonify({
+            "success": False,
+            "message": "Unauthorized. SuperAdmin only."
+        }), 403
+
+    teacher_res = (
+        supabase.table("teachers")
+        .select("id, status")
+        .eq("id", teacher_id)
+        .maybe_single()
+        .execute()
+    )
+
+    teacher = teacher_res.data if teacher_res and teacher_res.data else None
+
+    if not teacher:
+        return jsonify({
+            "success": False,
+            "message": "Teacher not found."
+        }), 404
+
+    if teacher.get("status") != "Active":
+        return jsonify({
+            "success": False,
+            "message": "Only active teachers can be archived."
+        }), 400
+
+    supabase.table("teachers").update({
+        "status": "Archived"
+    }).eq("id", teacher_id).execute()
+
+    return jsonify({
+        "success": True,
+        "message": "Teacher archived successfully."
+    }), 200
+
+
+@app.post('/api/mobile/superadmin/teachers/<int:teacher_id>/restore')
+def mobile_superadmin_restore_teacher(teacher_id):
+    data = request.get_json(silent=True) or {}
+    requester_id = data.get("requester_id")
+
+    if not requester_id:
+        return jsonify({
+            "success": False,
+            "message": "Missing requester ID."
+        }), 400
+
+    requester_res = (
+        supabase.table("users")
+        .select("id, role")
+        .eq("id", requester_id)
+        .maybe_single()
+        .execute()
+    )
+
+    requester = requester_res.data if requester_res and requester_res.data else None
+
+    if not requester or requester.get("role") != "SuperAdmin":
+        return jsonify({
+            "success": False,
+            "message": "Unauthorized. SuperAdmin only."
+        }), 403
+
+    teacher_res = (
+        supabase.table("teachers")
+        .select("id, status")
+        .eq("id", teacher_id)
+        .maybe_single()
+        .execute()
+    )
+
+    teacher = teacher_res.data if teacher_res and teacher_res.data else None
+
+    if not teacher:
+        return jsonify({
+            "success": False,
+            "message": "Teacher not found."
+        }), 404
+
+    if teacher.get("status") != "Archived":
+        return jsonify({
+            "success": False,
+            "message": "Only archived teachers can be restored."
+        }), 400
+
+    supabase.table("teachers").update({
+        "status": "Active"
+    }).eq("id", teacher_id).execute()
+
+    return jsonify({
+        "success": True,
+        "message": "Teacher restored successfully."
+    }), 200
+
+
+@app.post('/api/mobile/superadmin/teachers/<int:teacher_id>/delete-permanent')
+def mobile_superadmin_delete_teacher_permanent(teacher_id):
+    data = request.get_json(silent=True) or {}
+    requester_id = data.get("requester_id")
+
+    if not requester_id:
+        return jsonify({
+            "success": False,
+            "message": "Missing requester ID."
+        }), 400
+
+    requester_res = (
+        supabase.table("users")
+        .select("id, role")
+        .eq("id", requester_id)
+        .maybe_single()
+        .execute()
+    )
+
+    requester = requester_res.data if requester_res and requester_res.data else None
+
+    if not requester or requester.get("role") != "SuperAdmin":
+        return jsonify({
+            "success": False,
+            "message": "Unauthorized. SuperAdmin only."
+        }), 403
+
+    teacher_res = (
+        supabase.table("teachers")
+        .select("id, status")
+        .eq("id", teacher_id)
+        .maybe_single()
+        .execute()
+    )
+
+    teacher = teacher_res.data if teacher_res and teacher_res.data else None
+
+    if not teacher:
+        return jsonify({
+            "success": False,
+            "message": "Teacher not found."
+        }), 404
+
+    if teacher.get("status") != "Archived":
+        return jsonify({
+            "success": False,
+            "message": "Only archived teachers can be deleted permanently."
+        }), 400
+
+    supabase.table("teachers").delete().eq("id", teacher_id).execute()
+
+    return jsonify({
+        "success": True,
+        "message": "Teacher permanently deleted."
+    }), 200
+
+
+@app.post('/api/mobile/superadmin/students/<int:student_id>/archive')
+def mobile_superadmin_archive_student(student_id):
+    data = request.get_json(silent=True) or {}
+    requester_id = data.get("requester_id")
+
+    if not requester_id:
+        return jsonify({
+            "success": False,
+            "message": "Missing requester ID."
+        }), 400
+
+    requester_res = (
+        supabase.table("users")
+        .select("id, role")
+        .eq("id", requester_id)
+        .maybe_single()
+        .execute()
+    )
+
+    requester = requester_res.data if requester_res and requester_res.data else None
+
+    if not requester or requester.get("role") != "SuperAdmin":
+        return jsonify({
+            "success": False,
+            "message": "Unauthorized. SuperAdmin only."
+        }), 403
+
+    student_res = (
+        supabase.table("admin_student")
+        .select("id, status")
+        .eq("id", student_id)
+        .maybe_single()
+        .execute()
+    )
+
+    student = student_res.data if student_res and student_res.data else None
+
+    if not student:
+        return jsonify({
+            "success": False,
+            "message": "Student not found."
+        }), 404
+
+    if student.get("status") == "Archived":
+        return jsonify({
+            "success": False,
+            "message": "Student is already archived."
+        }), 400
+
+    supabase.table("admin_student").update({
+        "status": "Archived"
+    }).eq("id", student_id).execute()
+
+    return jsonify({
+        "success": True,
+        "message": "Student archived successfully."
+    }), 200
+
+
+@app.post('/api/mobile/superadmin/students/<int:student_id>/delete-permanent')
+def mobile_superadmin_delete_student_permanent(student_id):
+    data = request.get_json(silent=True) or {}
+    requester_id = data.get("requester_id")
+
+    if not requester_id:
+        return jsonify({
+            "success": False,
+            "message": "Missing requester ID."
+        }), 400
+
+    requester_res = (
+        supabase.table("users")
+        .select("id, role")
+        .eq("id", requester_id)
+        .maybe_single()
+        .execute()
+    )
+
+    requester = requester_res.data if requester_res and requester_res.data else None
+
+    if not requester or requester.get("role") != "SuperAdmin":
+        return jsonify({
+            "success": False,
+            "message": "Unauthorized. SuperAdmin only."
+        }), 403
+
+    student_res = (
+        supabase.table("admin_student")
+        .select("*")
+        .eq("id", student_id)
+        .maybe_single()
+        .execute()
+    )
+
+    student = student_res.data if student_res and student_res.data else None
+
+    if not student:
+        return jsonify({
+            "success": False,
+            "message": "Student not found."
+        }), 404
+
+    if student.get("status") != "Archived":
+        return jsonify({
+            "success": False,
+            "message": "Only archived students can be deleted permanently."
+        }), 400
+
+    user_id = student.get("user_id")
+
+    # Delete linked user account if present
+    if user_id:
+        supabase.table("users").delete().eq("id", user_id).execute()
+
+    # Delete admin_student record
+    supabase.table("admin_student").delete().eq("id", student_id).execute()
+
+    return jsonify({
+        "success": True,
+        "message": "Student permanently deleted."
+    }), 200
+
+
+@app.post('/api/mobile/superadmin/activities/<int:activity_id>/update')
+def mobile_superadmin_update_activity(activity_id):
+    data = request.get_json(silent=True) or {}
+    requester_id = data.get("requester_id")
+
+    if not requester_id:
+        return jsonify({
+            "success": False,
+            "message": "Missing requester ID."
+        }), 400
+
+    requester_res = (
+        supabase.table("users")
+        .select("id, role")
+        .eq("id", requester_id)
+        .maybe_single()
+        .execute()
+    )
+
+    requester = requester_res.data if requester_res and requester_res.data else None
+
+    if not requester or requester.get("role") != "SuperAdmin":
+        return jsonify({
+            "success": False,
+            "message": "Unauthorized. SuperAdmin only."
+        }), 403
+
+    progress = data.get("progress")
+    score = data.get("score")
+
+    try:
+        progress = int(progress) if progress is not None else 0
+        score = int(score) if score is not None else 0
+    except:
+        return jsonify({
+            "success": False,
+            "message": "Progress and score must be numbers."
+        }), 400
+
+    if progress < 0 or progress > 100:
+        return jsonify({
+            "success": False,
+            "message": "Progress must be between 0 and 100."
+        }), 400
+
+    activity_res = (
+        supabase.table("activity")
+        .select("id")
+        .eq("id", activity_id)
+        .maybe_single()
+        .execute()
+    )
+
+    activity = activity_res.data if activity_res and activity_res.data else None
+
+    if not activity:
+        return jsonify({
+            "success": False,
+            "message": "Activity not found."
+        }), 404
+
+    supabase.table("activity").update({
+        "progress": progress,
+        "score": score,
+        "updated_at": datetime.utcnow().isoformat()
+    }).eq("id", activity_id).execute()
+
+    return jsonify({
+        "success": True,
+        "message": "Activity updated successfully."
+    }), 200
+
+
+@app.post('/api/mobile/admin/teachers/<int:teacher_id>/archive')
+def mobile_admin_archive_teacher(teacher_id):
+    data = request.get_json(silent=True) or {}
+    requester_id = data.get("requester_id")
+
+    if not requester_id:
+        return jsonify({
+            "success": False,
+            "message": "Missing requester ID."
+        }), 400
+
+    requester_res = (
+        supabase.table("users")
+        .select("id, role")
+        .eq("id", requester_id)
+        .maybe_single()
+        .execute()
+    )
+
+    requester = requester_res.data if requester_res and requester_res.data else None
+
+    if not requester or requester.get("role") not in ["Admin", "SuperAdmin"]:
+        return jsonify({
+            "success": False,
+            "message": "Unauthorized. Admin only."
+        }), 403
+
+    teacher_res = (
+        supabase.table("teachers")
+        .select("id, status")
+        .eq("id", teacher_id)
+        .maybe_single()
+        .execute()
+    )
+
+    teacher = teacher_res.data if teacher_res and teacher_res.data else None
+
+    if not teacher:
+        return jsonify({
+            "success": False,
+            "message": "Teacher not found."
+        }), 404
+
+    if teacher.get("status") == "Archived":
+        return jsonify({
+            "success": False,
+            "message": "Teacher is already archived."
+        }), 400
+
+    supabase.table("teachers").update({
+        "status": "Archived"
+    }).eq("id", teacher_id).execute()
+
+    return jsonify({
+        "success": True,
+        "message": "Teacher archived successfully."
+    }), 200
+
+
+@app.post('/api/mobile/admin/teachers/<int:teacher_id>/delete')
+def mobile_admin_delete_teacher(teacher_id):
+    data = request.get_json(silent=True) or {}
+    requester_id = data.get("requester_id")
+
+    if not requester_id:
+        return jsonify({
+            "success": False,
+            "message": "Missing requester ID."
+        }), 400
+
+    requester_res = (
+        supabase.table("users")
+        .select("id, role")
+        .eq("id", requester_id)
+        .maybe_single()
+        .execute()
+    )
+
+    requester = requester_res.data if requester_res and requester_res.data else None
+
+    if not requester or requester.get("role") not in ["Admin", "SuperAdmin"]:
+        return jsonify({
+            "success": False,
+            "message": "Unauthorized. Admin only."
+        }), 403
+
+    teacher_res = (
+        supabase.table("teachers")
+        .select("id")
+        .eq("id", teacher_id)
+        .maybe_single()
+        .execute()
+    )
+
+    teacher = teacher_res.data if teacher_res and teacher_res.data else None
+
+    if not teacher:
+        return jsonify({
+            "success": False,
+            "message": "Teacher not found."
+        }), 404
+
+    supabase.table("teachers").delete().eq("id", teacher_id).execute()
+
+    return jsonify({
+        "success": True,
+        "message": "Teacher deleted successfully."
+    }), 200
+
+
+@app.post('/api/mobile/admin/teachers/add')
+def mobile_admin_add_teacher():
+    data = request.get_json(silent=True) or {}
+    requester_id = data.get("requester_id")
+
+    if not requester_id:
+        return jsonify({
+            "success": False,
+            "message": "Missing requester ID."
+        }), 400
+
+    requester_res = (
+        supabase.table("users")
+        .select("id, role")
+        .eq("id", requester_id)
+        .maybe_single()
+        .execute()
+    )
+
+    requester = requester_res.data if requester_res and requester_res.data else None
+
+    if not requester or requester.get("role") not in ["Admin", "SuperAdmin"]:
+        return jsonify({
+            "success": False,
+            "message": "Unauthorized. Admin only."
+        }), 403
+
+    first_name = (data.get("first_name") or "").strip()
+    middle_name = (data.get("middle_name") or "").strip()
+    surname = (data.get("surname") or "").strip()
+    birth_date = (data.get("birth_date") or "").strip()
+    age = data.get("age")
+    gender = (data.get("gender") or "").strip()
+    mobile_number = (data.get("mobile_number") or "").strip()
+    email = (data.get("email") or "").strip()
+    username = (data.get("username") or "").strip()
+    password = data.get("password") or ""
+    confirm_password = data.get("confirm_password") or ""
+    barangay = (data.get("barangay") or "").strip()
+    street_address = (data.get("street_address") or "").strip()
+
+    required = {
+        "First name": first_name,
+        "Surname": surname,
+        "Birthday": birth_date,
+        "Age": age,
+        "Gender": gender,
+        "Mobile number": mobile_number,
+        "Email": email,
+        "Username": username,
+        "Password": password,
+        "Confirm password": confirm_password,
+        "Barangay": barangay,
+        "Street address": street_address,
+    }
+
+    missing = [key for key, value in required.items() if value in [None, ""]]
+
+    if missing:
+        return jsonify({
+            "success": False,
+            "message": "Missing: " + ", ".join(missing)
+        }), 400
+
+    if password != confirm_password:
+        return jsonify({
+            "success": False,
+            "message": "Passwords do not match."
+        }), 400
+
+    if len(password) < 6:
+        return jsonify({
+            "success": False,
+            "message": "Password must be at least 6 characters."
+        }), 400
+
+    if len(mobile_number) != 11 or not mobile_number.isdigit():
+        return jsonify({
+            "success": False,
+            "message": "Mobile number must be 11 digits."
+        }), 400
+
+    existing_username = (
+        supabase.table("teachers")
+        .select("id")
+        .eq("username", username)
+        .execute()
+        .data
+    )
+
+    if existing_username:
+        return jsonify({
+            "success": False,
+            "message": "Username already exists."
+        }), 400
+
+    existing_email = (
+        supabase.table("teachers")
+        .select("id")
+        .eq("email", email)
+        .execute()
+        .data
+    )
+
+    if existing_email:
+        return jsonify({
+            "success": False,
+            "message": "Email already exists."
+        }), 400
+
+    existing_mobile = (
+        supabase.table("teachers")
+        .select("id")
+        .eq("mobile_number", mobile_number)
+        .execute()
+        .data
+    )
+
+    if existing_mobile:
+        return jsonify({
+            "success": False,
+            "message": "Mobile number already exists."
+        }), 400
+
+    hashed_pw = generate_password_hash(password)
+
+    try:
+        teacher_res = supabase.table("teachers").insert({
+            "first_name": first_name,
+            "middle_name": middle_name,
+            "surname": surname,
+            "age": age,
+            "birth_date": birth_date,
+            "gender": gender,
+            "mobile_number": mobile_number,
+            "email": email,
+            "username": username,
+            "password": hashed_pw,
+            "barangay": barangay,
+            "street_address": street_address,
+            "position": "Teacher",
+            "status": "Active",
+            "created_at": datetime.utcnow().isoformat()
+        }).execute()
+
+        if not teacher_res.data:
+            return jsonify({
+                "success": False,
+                "message": "Failed to create teacher."
+            }), 500
+
+        teacher = teacher_res.data[0]
+
+        return jsonify({
+            "success": True,
+            "message": "Teacher created successfully.",
+            "teacher": teacher
+        }), 201
+
+    except Exception as e:
+        print("Mobile add teacher error:", e)
+        return jsonify({
+            "success": False,
+            "message": str(e)
+        }), 500
+    
+
+@app.post('/api/mobile/admin/teachers/<int:teacher_id>/update')
+def mobile_admin_update_teacher(teacher_id):
+    data = request.get_json(silent=True) or {}
+    requester_id = data.get("requester_id")
+
+    if not requester_id:
+        return jsonify({
+            "success": False,
+            "message": "Missing requester ID."
+        }), 400
+
+    requester_res = (
+        supabase.table("users")
+        .select("id, role")
+        .eq("id", requester_id)
+        .maybe_single()
+        .execute()
+    )
+
+    requester = requester_res.data if requester_res and requester_res.data else None
+
+    if not requester or requester.get("role") not in ["Admin", "SuperAdmin"]:
+        return jsonify({
+            "success": False,
+            "message": "Unauthorized. Admin only."
+        }), 403
+
+    teacher_res = (
+        supabase.table("teachers")
+        .select("*")
+        .eq("id", teacher_id)
+        .maybe_single()
+        .execute()
+    )
+
+    teacher = teacher_res.data if teacher_res and teacher_res.data else None
+
+    if not teacher:
+        return jsonify({
+            "success": False,
+            "message": "Teacher not found."
+        }), 404
+
+    first_name = (data.get("first_name") or "").strip()
+    middle_name = (data.get("middle_name") or "").strip()
+    surname = (data.get("surname") or "").strip()
+    age = data.get("age")
+    birth_date = (data.get("birth_date") or "").strip()
+    gender = (data.get("gender") or "").strip()
+    mobile_number = (data.get("mobile_number") or "").strip()
+    email = (data.get("email") or "").strip()
+    username = (data.get("username") or "").strip()
+    barangay = (data.get("barangay") or "").strip()
+    street_address = (data.get("street_address") or "").strip()
+
+    required = {
+        "First name": first_name,
+        "Surname": surname,
+        "Age": age,
+        "Birthday": birth_date,
+        "Gender": gender,
+        "Mobile number": mobile_number,
+        "Email": email,
+        "Username": username,
+        "Barangay": barangay,
+        "Street address": street_address,
+    }
+
+    missing = [key for key, value in required.items() if value in [None, ""]]
+
+    if missing:
+        return jsonify({
+            "success": False,
+            "message": "Missing: " + ", ".join(missing)
+        }), 400
+
+    if len(mobile_number) != 11 or not mobile_number.isdigit():
+        return jsonify({
+            "success": False,
+            "message": "Mobile number must be 11 digits."
+        }), 400
+
+    # Username duplicate check, excluding current teacher
+    username_matches = (
+        supabase.table("teachers")
+        .select("id")
+        .eq("username", username)
+        .execute()
+        .data
+    ) or []
+
+    for match in username_matches:
+        if match.get("id") != teacher_id:
+            return jsonify({
+                "success": False,
+                "message": "Username already exists."
+            }), 400
+
+    # Email duplicate check, excluding current teacher
+    email_matches = (
+        supabase.table("teachers")
+        .select("id")
+        .eq("email", email)
+        .execute()
+        .data
+    ) or []
+
+    for match in email_matches:
+        if match.get("id") != teacher_id:
+            return jsonify({
+                "success": False,
+                "message": "Email already exists."
+            }), 400
+
+    # Mobile duplicate check, excluding current teacher
+    mobile_matches = (
+        supabase.table("teachers")
+        .select("id")
+        .eq("mobile_number", mobile_number)
+        .execute()
+        .data
+    ) or []
+
+    for match in mobile_matches:
+        if match.get("id") != teacher_id:
+            return jsonify({
+                "success": False,
+                "message": "Mobile number already exists."
+            }), 400
+
+    try:
+        supabase.table("teachers").update({
+            "first_name": first_name,
+            "middle_name": middle_name,
+            "surname": surname,
+            "age": age,
+            "birth_date": birth_date,
+            "gender": gender,
+            "mobile_number": mobile_number,
+            "email": email,
+            "username": username,
+            "barangay": barangay,
+            "street_address": street_address,
+        }).eq("id", teacher_id).execute()
+
+        return jsonify({
+            "success": True,
+            "message": "Teacher updated successfully."
+        }), 200
+
+    except Exception as e:
+        print("Mobile update teacher error:", e)
+        return jsonify({
+            "success": False,
+            "message": str(e)
+        }), 500
+
+
+@app.post('/api/mobile/admin/teachers/<int:teacher_id>/restore')
+def mobile_admin_restore_teacher(teacher_id):
+    data = request.get_json(silent=True) or {}
+    requester_id = data.get("requester_id")
+
+    if not requester_id:
+        return jsonify({
+            "success": False,
+            "message": "Missing requester ID."
+        }), 400
+
+    requester_res = (
+        supabase.table("users")
+        .select("id, role")
+        .eq("id", requester_id)
+        .maybe_single()
+        .execute()
+    )
+
+    requester = requester_res.data if requester_res and requester_res.data else None
+
+    if not requester or requester.get("role") not in ["Admin", "SuperAdmin"]:
+        return jsonify({
+            "success": False,
+            "message": "Unauthorized. Admin only."
+        }), 403
+
+    teacher_res = (
+        supabase.table("teachers")
+        .select("id, status")
+        .eq("id", teacher_id)
+        .maybe_single()
+        .execute()
+    )
+
+    teacher = teacher_res.data if teacher_res and teacher_res.data else None
+
+    if not teacher:
+        return jsonify({
+            "success": False,
+            "message": "Teacher not found."
+        }), 404
+
+    if teacher.get("status") != "Archived":
+        return jsonify({
+            "success": False,
+            "message": "Only archived teachers can be restored."
+        }), 400
+
+    supabase.table("teachers").update({
+        "status": "Active"
+    }).eq("id", teacher_id).execute()
+
+    return jsonify({
+        "success": True,
+        "message": "Teacher restored successfully."
+    }), 200
+
+
+@app.post('/api/mobile/admin/teachers/<int:teacher_id>/delete-permanent')
+def mobile_admin_delete_teacher_permanent(teacher_id):
+    data = request.get_json(silent=True) or {}
+    requester_id = data.get("requester_id")
+
+    if not requester_id:
+        return jsonify({
+            "success": False,
+            "message": "Missing requester ID."
+        }), 400
+
+    requester_res = (
+        supabase.table("users")
+        .select("id, role")
+        .eq("id", requester_id)
+        .maybe_single()
+        .execute()
+    )
+
+    requester = requester_res.data if requester_res and requester_res.data else None
+
+    if not requester or requester.get("role") not in ["Admin", "SuperAdmin"]:
+        return jsonify({
+            "success": False,
+            "message": "Unauthorized. Admin only."
+        }), 403
+
+    teacher_res = (
+        supabase.table("teachers")
+        .select("id, status")
+        .eq("id", teacher_id)
+        .maybe_single()
+        .execute()
+    )
+
+    teacher = teacher_res.data if teacher_res and teacher_res.data else None
+
+    if not teacher:
+        return jsonify({
+            "success": False,
+            "message": "Teacher not found."
+        }), 404
+
+    if teacher.get("status") != "Archived":
+        return jsonify({
+            "success": False,
+            "message": "Only archived teachers can be permanently deleted."
+        }), 400
+
+    supabase.table("teachers").delete().eq("id", teacher_id).execute()
+
+    return jsonify({
+        "success": True,
+        "message": "Teacher permanently deleted."
+    }), 200
+
+
+@app.post('/api/mobile/admin/enrollments/<int:enrollment_id>/approve')
+def mobile_admin_approve_enrollment(enrollment_id):
+    from random import randint
+
+    data = request.get_json(silent=True) or {}
+    requester_id = data.get("requester_id")
+
+    if not requester_id:
+        return jsonify({
+            "success": False,
+            "message": "Missing requester ID."
+        }), 400
+
+    requester_res = (
+        supabase.table("users")
+        .select("id, role")
+        .eq("id", requester_id)
+        .maybe_single()
+        .execute()
+    )
+
+    requester = requester_res.data if requester_res and requester_res.data else None
+
+    if not requester or requester.get("role") not in ["Admin", "SuperAdmin"]:
+        return jsonify({
+            "success": False,
+            "message": "Unauthorized. Admin only."
+        }), 403
+
+    enrollment_res = (
+        supabase.table("enrollment")
+        .select("*")
+        .eq("id", enrollment_id)
+        .maybe_single()
+        .execute()
+    )
+
+    enrollment = enrollment_res.data if enrollment_res and enrollment_res.data else None
+
+    if not enrollment:
+        return jsonify({
+            "success": False,
+            "message": "Enrollment not found."
+        }), 404
+
+    if enrollment.get("status") != "Pending":
+        return jsonify({
+            "success": False,
+            "message": f"Cannot approve. Enrollment already {enrollment.get('status')}."
+        }), 400
+
+    supabase.table("enrollment").update({
+        "status": "Approved"
+    }).eq("id", enrollment_id).execute()
+
+    existing_student_res = (
+        supabase.table("admin_student")
+        .select("*")
+        .eq("enrollment_id", enrollment_id)
+        .maybe_single()
+        .execute()
+    )
+
+    existing_student = (
+        existing_student_res.data
+        if existing_student_res and existing_student_res.data
+        else None
+    )
+
+    user_id = None
+
+    if not existing_student:
+        base = (enrollment.get("first_name") or "student").lower().replace(" ", "")
+        username = f"{base}{randint(1000, 9999)}"
+
+        check = supabase.table("users").select("id").eq("username", username).execute()
+
+        while check.data:
+            username = f"{base}{randint(1000, 9999)}"
+            check = supabase.table("users").select("id").eq("username", username).execute()
+
+        hashed_password = generate_password_hash("password123")
+
+        new_user_res = supabase.table("users").insert({
+            "first_name": enrollment.get("first_name"),
+            "middle_name": enrollment.get("middle_name"),
+            "surname": enrollment.get("last_name"),
+            "age": enrollment.get("age"),
+            "username": username,
+            "password": hashed_password,
+            "role": "Student",
+            "is_active": True,
+            "created_at": datetime.utcnow().isoformat()
+        }).execute()
+
+        if not new_user_res.data:
+            return jsonify({
+                "success": False,
+                "message": "Failed to create student user account."
+            }), 500
+
+        user_id = new_user_res.data[0]["id"]
+
+    else:
+        existing_user_id = existing_student.get("user_id")
+
+        check_user = None
+
+        if existing_user_id:
+            check_user_res = (
+                supabase.table("users")
+                .select("id")
+                .eq("id", existing_user_id)
+                .maybe_single()
+                .execute()
+            )
+
+            check_user = check_user_res.data if check_user_res and check_user_res.data else None
+
+        if check_user:
+            user_id = existing_user_id
+        else:
+            existing_student = None
+
+    def get_section(name):
+        section_res = (
+            supabase.table("section")
+            .select("*")
+            .eq("name", name)
+            .maybe_single()
+            .execute()
+        )
+
+        if section_res and section_res.data:
+            return section_res.data
+
+        return supabase.table("section").insert({
+            "name": name
+        }).execute().data[0]
+
+    sec_a = get_section("A")
+    sec_b = get_section("B")
+
+    count_a = len(
+        supabase.table("admin_student")
+        .select("id")
+        .eq("section_id", sec_a["id"])
+        .execute()
+        .data or []
+    )
+
+    count_b = len(
+        supabase.table("admin_student")
+        .select("id")
+        .eq("section_id", sec_b["id"])
+        .execute()
+        .data or []
+    )
+
+    section_target = sec_a if count_a <= count_b else sec_b
+
+    if not existing_student:
+        supabase.table("admin_student").insert({
+            "first_name": enrollment.get("first_name"),
+            "last_name": enrollment.get("last_name"),
+            "age": enrollment.get("age"),
+            "gender": enrollment.get("gender"),
+            "enrollment_id": enrollment_id,
+            "user_id": user_id,
+            "section": section_target["name"],
+            "section_id": section_target["id"],
+            "status": "Active",
+            "created_at": datetime.utcnow().isoformat(),
+            "enrolled_at": datetime.utcnow().isoformat()
+        }).execute()
+    else:
+        supabase.table("admin_student").update({
+            "section": section_target["name"],
+            "section_id": section_target["id"],
+            "status": "Active",
+            "enrolled_at": datetime.utcnow().isoformat()
+        }).eq("enrollment_id", enrollment_id).execute()
+
+    return jsonify({
+        "success": True,
+        "message": "Enrollment approved successfully."
+    }), 200
+
+
+@app.post('/api/mobile/admin/enrollments/<int:enrollment_id>/reject')
+def mobile_admin_reject_enrollment(enrollment_id):
+    data = request.get_json(silent=True) or {}
+    requester_id = data.get("requester_id")
+
+    if not requester_id:
+        return jsonify({
+            "success": False,
+            "message": "Missing requester ID."
+        }), 400
+
+    requester_res = (
+        supabase.table("users")
+        .select("id, role")
+        .eq("id", requester_id)
+        .maybe_single()
+        .execute()
+    )
+
+    requester = requester_res.data if requester_res and requester_res.data else None
+
+    if not requester or requester.get("role") not in ["Admin", "SuperAdmin"]:
+        return jsonify({
+            "success": False,
+            "message": "Unauthorized. Admin only."
+        }), 403
+
+    enrollment_res = (
+        supabase.table("enrollment")
+        .select("*")
+        .eq("id", enrollment_id)
+        .maybe_single()
+        .execute()
+    )
+
+    enrollment = enrollment_res.data if enrollment_res and enrollment_res.data else None
+
+    if not enrollment:
+        return jsonify({
+            "success": False,
+            "message": "Enrollment not found."
+        }), 404
+
+    if enrollment.get("status") != "Pending":
+        return jsonify({
+            "success": False,
+            "message": f"Cannot reject. Enrollment already {enrollment.get('status')}."
+        }), 400
+
+    supabase.table("enrollment").update({
+        "status": "Rejected"
+    }).eq("id", enrollment_id).execute()
+
+    return jsonify({
+        "success": True,
+        "message": "Enrollment rejected."
+    }), 200
+
+
+@app.post('/api/mobile/admin/enrollments/<int:enrollment_id>/delete')
+def mobile_admin_delete_enrollment(enrollment_id):
+    data = request.get_json(silent=True) or {}
+    requester_id = data.get("requester_id")
+
+    if not requester_id:
+        return jsonify({
+            "success": False,
+            "message": "Missing requester ID."
+        }), 400
+
+    requester_res = (
+        supabase.table("users")
+        .select("id, role")
+        .eq("id", requester_id)
+        .maybe_single()
+        .execute()
+    )
+
+    requester = requester_res.data if requester_res and requester_res.data else None
+
+    if not requester or requester.get("role") not in ["Admin", "SuperAdmin"]:
+        return jsonify({
+            "success": False,
+            "message": "Unauthorized. Admin only."
+        }), 403
+
+    enrollment_res = (
+        supabase.table("enrollment")
+        .select("id")
+        .eq("id", enrollment_id)
+        .maybe_single()
+        .execute()
+    )
+
+    enrollment = enrollment_res.data if enrollment_res and enrollment_res.data else None
+
+    if not enrollment:
+        return jsonify({
+            "success": False,
+            "message": "Enrollment not found."
+        }), 404
+
+    supabase.table("enrollment").delete().eq("id", enrollment_id).execute()
+
+    return jsonify({
+        "success": True,
+        "message": "Enrollment permanently deleted."
+    }), 200
+
+
+@app.post('/api/mobile/admin/enrollments/add')
+def mobile_admin_add_enrollment():
+    data = request.get_json(silent=True) or {}
+    requester_id = data.get("requester_id")
+
+    if not requester_id:
+        return jsonify({
+            "success": False,
+            "message": "Missing requester ID."
+        }), 400
+
+    requester_res = (
+        supabase.table("users")
+        .select("id, role")
+        .eq("id", requester_id)
+        .maybe_single()
+        .execute()
+    )
+
+    requester = requester_res.data if requester_res and requester_res.data else None
+
+    if not requester or requester.get("role") not in ["Admin", "SuperAdmin"]:
+        return jsonify({
+            "success": False,
+            "message": "Unauthorized. Admin only."
+        }), 403
+
+    first_name = (data.get("first_name") or "").strip()
+    middle_name = (data.get("middle_name") or "").strip()
+    last_name = (data.get("last_name") or "").strip()
+    nickname = (data.get("nickname") or "").strip()
+    birthday = (data.get("birthday") or "").strip()
+    age = data.get("age")
+    gender = (data.get("gender") or "").strip()
+    street = (data.get("street") or "").strip()
+    barangay = (data.get("barangay") or "").strip()
+
+    mother_first_name = (data.get("mother_first_name") or "").strip()
+    mother_middle_name = (data.get("mother_middle_name") or "").strip()
+    mother_last_name = (data.get("mother_last_name") or "").strip()
+    mother_occupation = (data.get("mother_occupation") or "").strip()
+    mother_contact = (data.get("mother_contact") or "").strip()
+    mother_street = (data.get("mother_street") or "").strip()
+    mother_barangay = (data.get("mother_barangay") or "").strip()
+    mother_education = (data.get("mother_education") or "").strip()
+    mother_school = (data.get("mother_school") or "").strip()
+    mother_year_graduated = (data.get("mother_year_graduated") or "").strip()
+
+    father_first_name = (data.get("father_first_name") or "").strip()
+    father_middle_name = (data.get("father_middle_name") or "").strip()
+    father_last_name = (data.get("father_last_name") or "").strip()
+    father_occupation = (data.get("father_occupation") or "").strip()
+    father_contact = (data.get("father_contact") or "").strip()
+    father_street = (data.get("father_street") or "").strip()
+    father_barangay = (data.get("father_barangay") or "").strip()
+    father_education = (data.get("father_education") or "").strip()
+    father_school = (data.get("father_school") or "").strip()
+    father_year_graduated = (data.get("father_year_graduated") or "").strip()
+
+    guardian_first_name = (data.get("guardian_first_name") or "").strip()
+    guardian_middle_name = (data.get("guardian_middle_name") or "").strip()
+    guardian_last_name = (data.get("guardian_last_name") or "").strip()
+    guardian_occupation = (data.get("guardian_occupation") or "").strip()
+    guardian_contact = (data.get("guardian_contact") or "").strip()
+    guardian_street = (data.get("guardian_street") or "").strip()
+    guardian_barangay = (data.get("guardian_barangay") or "").strip()
+
+    required = {
+        "Child first name": first_name,
+        "Child last name": last_name,
+        "Birthday": birthday,
+        "Age": age,
+        "Gender": gender,
+        "Street": street,
+        "Barangay": barangay,
+        "Mother first name": mother_first_name,
+        "Mother last name": mother_last_name,
+        "Mother occupation": mother_occupation,
+        "Mother contact": mother_contact,
+        "Father first name": father_first_name,
+        "Father last name": father_last_name,
+        "Father occupation": father_occupation,
+        "Father contact": father_contact,
+    }
+
+    missing = [key for key, value in required.items() if value in [None, ""]]
+
+    if missing:
+        return jsonify({
+            "success": False,
+            "message": "Missing: " + ", ".join(missing)
+        }), 400
+
+    if not mother_contact.isdigit() or len(mother_contact) != 11:
+        return jsonify({
+            "success": False,
+            "message": "Mother contact must be 11 digits."
+        }), 400
+
+    if not father_contact.isdigit() or len(father_contact) != 11:
+        return jsonify({
+            "success": False,
+            "message": "Father contact must be 11 digits."
+        }), 400
+
+    if guardian_contact and (not guardian_contact.isdigit() or len(guardian_contact) != 11):
+        return jsonify({
+            "success": False,
+            "message": "Guardian contact must be 11 digits."
+        }), 400
+
+    try:
+        enrollment_res = supabase.table("enrollment").insert({
+            "first_name": first_name,
+            "middle_name": middle_name,
+            "last_name": last_name,
+            "nickname": nickname,
+            "birthday": birthday,
+            "age": age,
+            "gender": gender,
+
+            "street": street,
+            "barangay": barangay,
+
+            "mother_first_name": mother_first_name,
+            "mother_middle_name": mother_middle_name,
+            "mother_last_name": mother_last_name,
+            "mother_occupation": mother_occupation,
+            "mother_contact": mother_contact,
+            "mother_street": mother_street,
+            "mother_barangay": mother_barangay,
+            "mother_education": mother_education,
+            "mother_school": mother_school,
+            "mother_year_graduated": mother_year_graduated,
+
+            "father_first_name": father_first_name,
+            "father_middle_name": father_middle_name,
+            "father_last_name": father_last_name,
+            "father_occupation": father_occupation,
+            "father_contact": father_contact,
+            "father_street": father_street,
+            "father_barangay": father_barangay,
+            "father_education": father_education,
+            "father_school": father_school,
+            "father_year_graduated": father_year_graduated,
+
+            "guardian_first_name": guardian_first_name,
+            "guardian_middle_name": guardian_middle_name,
+            "guardian_last_name": guardian_last_name,
+            "guardian_occupation": guardian_occupation,
+            "guardian_contact": guardian_contact,
+            "guardian_street": guardian_street,
+            "guardian_barangay": guardian_barangay,
+
+            "status": "Pending",
+            "date_applied": datetime.utcnow().isoformat()
+        }).execute()
+
+        if not enrollment_res.data:
+            return jsonify({
+                "success": False,
+                "message": "Failed to create enrollment."
+            }), 500
+
+        return jsonify({
+            "success": True,
+            "message": "Enrollment created successfully.",
+            "enrollment": enrollment_res.data[0]
+        }), 201
+
+    except Exception as e:
+        print("Mobile add enrollment error:", e)
+        return jsonify({
+            "success": False,
+            "message": str(e)
+        }), 500
+
+
+@app.post('/api/mobile/admin/students/<int:student_id>/archive')
+def mobile_admin_archive_student(student_id):
+    data = request.get_json(silent=True) or {}
+    requester_id = data.get("requester_id")
+
+    if not requester_id:
+        return jsonify({
+            "success": False,
+            "message": "Missing requester ID."
+        }), 400
+
+    requester_res = (
+        supabase.table("users")
+        .select("id, role")
+        .eq("id", requester_id)
+        .maybe_single()
+        .execute()
+    )
+
+    requester = requester_res.data if requester_res and requester_res.data else None
+
+    if not requester or requester.get("role") not in ["Admin", "SuperAdmin"]:
+        return jsonify({
+            "success": False,
+            "message": "Unauthorized. Admin only."
+        }), 403
+
+    student_res = (
+        supabase.table("admin_student")
+        .select("id, status")
+        .eq("id", student_id)
+        .maybe_single()
+        .execute()
+    )
+
+    student = student_res.data if student_res and student_res.data else None
+
+    if not student:
+        return jsonify({
+            "success": False,
+            "message": "Student not found."
+        }), 404
+
+    if student.get("status") != "Active":
+        return jsonify({
+            "success": False,
+            "message": "Only active students can be archived."
+        }), 400
+
+    supabase.table("admin_student").update({
+        "status": "Archived"
+    }).eq("id", student_id).execute()
+
+    return jsonify({
+        "success": True,
+        "message": "Student archived successfully."
+    }), 200
+
+
+@app.post('/api/mobile/admin/students/<int:student_id>/graduate')
+def mobile_admin_graduate_student(student_id):
+    data = request.get_json(silent=True) or {}
+    requester_id = data.get("requester_id")
+
+    if not requester_id:
+        return jsonify({
+            "success": False,
+            "message": "Missing requester ID."
+        }), 400
+
+    requester_res = (
+        supabase.table("users")
+        .select("id, role")
+        .eq("id", requester_id)
+        .maybe_single()
+        .execute()
+    )
+
+    requester = requester_res.data if requester_res and requester_res.data else None
+
+    if not requester or requester.get("role") not in ["Admin", "SuperAdmin"]:
+        return jsonify({
+            "success": False,
+            "message": "Unauthorized. Admin only."
+        }), 403
+
+    student_res = (
+        supabase.table("admin_student")
+        .select("id, status")
+        .eq("id", student_id)
+        .maybe_single()
+        .execute()
+    )
+
+    student = student_res.data if student_res and student_res.data else None
+
+    if not student:
+        return jsonify({
+            "success": False,
+            "message": "Student not found."
+        }), 404
+
+    if student.get("status") != "Active":
+        return jsonify({
+            "success": False,
+            "message": "Only active students can be marked as graduated."
+        }), 400
+
+    supabase.table("admin_student").update({
+        "status": "Graduated",
+        "graduated_at": datetime.utcnow().isoformat()
+    }).eq("id", student_id).execute()
+
+    return jsonify({
+        "success": True,
+        "message": "Student marked as graduated."
+    }), 200
+
+
+@app.post('/api/mobile/admin/students/<int:student_id>/delete')
+def mobile_admin_delete_graduated_student(student_id):
+    data = request.get_json(silent=True) or {}
+    requester_id = data.get("requester_id")
+
+    if not requester_id:
+        return jsonify({
+            "success": False,
+            "message": "Missing requester ID."
+        }), 400
+
+    requester_res = (
+        supabase.table("users")
+        .select("id, role")
+        .eq("id", requester_id)
+        .maybe_single()
+        .execute()
+    )
+
+    requester = requester_res.data if requester_res and requester_res.data else None
+
+    if not requester or requester.get("role") not in ["Admin", "SuperAdmin"]:
+        return jsonify({
+            "success": False,
+            "message": "Unauthorized. Admin only."
+        }), 403
+
+    student_res = (
+        supabase.table("admin_student")
+        .select("*")
+        .eq("id", student_id)
+        .maybe_single()
+        .execute()
+    )
+
+    student = student_res.data if student_res and student_res.data else None
+
+    if not student:
+        return jsonify({
+            "success": False,
+            "message": "Student not found."
+        }), 404
+
+    if student.get("status") != "Graduated":
+        return jsonify({
+            "success": False,
+            "message": "Only graduated students can be deleted from this page."
+        }), 400
+
+    user_id = student.get("user_id")
+
+    supabase.table("admin_student").delete().eq("id", student_id).execute()
+
+    if user_id:
+        supabase.table("users").delete().eq("id", user_id).execute()
+
+    return jsonify({
+        "success": True,
+        "message": "Student deleted successfully."
+    }), 200
+
+@app.post('/api/mobile/admin/student-accounts/<int:user_id>/activate')
+def mobile_admin_activate_student_account(user_id):
+    data = request.get_json(silent=True) or {}
+    requester_id = data.get("requester_id")
+
+    if not requester_id:
+        return jsonify({
+            "success": False,
+            "message": "Missing requester ID."
+        }), 400
+
+    requester_res = (
+        supabase.table("users")
+        .select("id, role")
+        .eq("id", requester_id)
+        .maybe_single()
+        .execute()
+    )
+
+    requester = requester_res.data if requester_res and requester_res.data else None
+
+    if not requester or requester.get("role") not in ["Admin", "SuperAdmin"]:
+        return jsonify({
+            "success": False,
+            "message": "Unauthorized. Admin only."
+        }), 403
+
+    user_res = (
+        supabase.table("users")
+        .select("id, role")
+        .eq("id", user_id)
+        .maybe_single()
+        .execute()
+    )
+
+    student_user = user_res.data if user_res and user_res.data else None
+
+    if not student_user:
+        return jsonify({
+            "success": False,
+            "message": "Student account not found."
+        }), 404
+
+    if student_user.get("role") != "Student":
+        return jsonify({
+            "success": False,
+            "message": "Only student accounts can be activated."
+        }), 400
+
+    supabase.table("users").update({
+        "is_active": True
+    }).eq("id", user_id).execute()
+
+    return jsonify({
+        "success": True,
+        "message": "Student account activated."
+    }), 200
+
+
+@app.post('/api/mobile/admin/student-accounts/<int:user_id>/deactivate')
+def mobile_admin_deactivate_student_account(user_id):
+    data = request.get_json(silent=True) or {}
+    requester_id = data.get("requester_id")
+
+    if not requester_id:
+        return jsonify({
+            "success": False,
+            "message": "Missing requester ID."
+        }), 400
+
+    requester_res = (
+        supabase.table("users")
+        .select("id, role")
+        .eq("id", requester_id)
+        .maybe_single()
+        .execute()
+    )
+
+    requester = requester_res.data if requester_res and requester_res.data else None
+
+    if not requester or requester.get("role") not in ["Admin", "SuperAdmin"]:
+        return jsonify({
+            "success": False,
+            "message": "Unauthorized. Admin only."
+        }), 403
+
+    user_res = (
+        supabase.table("users")
+        .select("id, role")
+        .eq("id", user_id)
+        .maybe_single()
+        .execute()
+    )
+
+    student_user = user_res.data if user_res and user_res.data else None
+
+    if not student_user:
+        return jsonify({
+            "success": False,
+            "message": "Student account not found."
+        }), 404
+
+    if student_user.get("role") != "Student":
+        return jsonify({
+            "success": False,
+            "message": "Only student accounts can be deactivated."
+        }), 400
+
+    supabase.table("users").update({
+        "is_active": False
+    }).eq("id", user_id).execute()
+
+    return jsonify({
+        "success": True,
+        "message": "Student account deactivated."
+    }), 200
+
+
+@app.post('/api/mobile/admin/student-accounts/<int:user_id>/delete')
+def mobile_admin_delete_student_account(user_id):
+    data = request.get_json(silent=True) or {}
+    requester_id = data.get("requester_id")
+
+    if not requester_id:
+        return jsonify({
+            "success": False,
+            "message": "Missing requester ID."
+        }), 400
+
+    requester_res = (
+        supabase.table("users")
+        .select("id, role")
+        .eq("id", requester_id)
+        .maybe_single()
+        .execute()
+    )
+
+    requester = requester_res.data if requester_res and requester_res.data else None
+
+    if not requester or requester.get("role") not in ["Admin", "SuperAdmin"]:
+        return jsonify({
+            "success": False,
+            "message": "Unauthorized. Admin only."
+        }), 403
+
+    user_res = (
+        supabase.table("users")
+        .select("id, role")
+        .eq("id", user_id)
+        .maybe_single()
+        .execute()
+    )
+
+    student_user = user_res.data if user_res and user_res.data else None
+
+    if not student_user:
+        return jsonify({
+            "success": False,
+            "message": "Student account not found."
+        }), 404
+
+    if student_user.get("role") != "Student":
+        return jsonify({
+            "success": False,
+            "message": "Only student accounts can be deleted here."
+        }), 400
+
+    # Because admin_student.user_id has ON DELETE CASCADE,
+    # deleting the user may also delete the linked admin_student row.
+    supabase.table("users").delete().eq("id", user_id).execute()
+
+    return jsonify({
+        "success": True,
+        "message": "Student account deleted successfully."
+    }), 200
+
+
+@app.post('/api/mobile/admin/student-accounts/<int:user_id>/update')
+def mobile_admin_update_student_account(user_id):
+    data = request.get_json(silent=True) or {}
+    requester_id = data.get("requester_id")
+
+    if not requester_id:
+        return jsonify({
+            "success": False,
+            "message": "Missing requester ID."
+        }), 400
+
+    requester_res = (
+        supabase.table("users")
+        .select("id, role")
+        .eq("id", requester_id)
+        .maybe_single()
+        .execute()
+    )
+
+    requester = requester_res.data if requester_res and requester_res.data else None
+
+    if not requester or requester.get("role") not in ["Admin", "SuperAdmin"]:
+        return jsonify({
+            "success": False,
+            "message": "Unauthorized. Admin only."
+        }), 403
+
+    user_res = (
+        supabase.table("users")
+        .select("*")
+        .eq("id", user_id)
+        .maybe_single()
+        .execute()
+    )
+
+    student_user = user_res.data if user_res and user_res.data else None
+
+    if not student_user:
+        return jsonify({
+            "success": False,
+            "message": "Student account not found."
+        }), 404
+
+    if student_user.get("role") != "Student":
+        return jsonify({
+            "success": False,
+            "message": "Only student accounts can be edited here."
+        }), 400
+
+    username = (data.get("username") or "").strip()
+    password = data.get("password") or ""
+
+    if not username:
+        return jsonify({
+            "success": False,
+            "message": "Username is required."
+        }), 400
+
+    if not password:
+        return jsonify({
+            "success": False,
+            "message": "New password is required."
+        }), 400
+
+    if len(password) < 6:
+        return jsonify({
+            "success": False,
+            "message": "Password must be at least 6 characters."
+        }), 400
+
+    username_matches = (
+        supabase.table("users")
+        .select("id")
+        .eq("username", username)
+        .execute()
+        .data
+    ) or []
+
+    for match in username_matches:
+        if match.get("id") != user_id:
+            return jsonify({
+                "success": False,
+                "message": "Username already exists."
+            }), 400
+
+    try:
+        supabase.table("users").update({
+            "username": username,
+            "password": generate_password_hash(password)
+        }).eq("id", user_id).execute()
+
+        return jsonify({
+            "success": True,
+            "message": "Student account updated successfully."
+        }), 200
+
+    except Exception as e:
+        print("Mobile update student account error:", e)
+        return jsonify({
+            "success": False,
+            "message": str(e)
+        }), 500
+
+
+@app.post('/api/mobile/admin/students/<int:student_id>/restore')
+def mobile_admin_restore_archived_student(student_id):
+    data = request.get_json(silent=True) or {}
+    requester_id = data.get("requester_id")
+
+    if not requester_id:
+        return jsonify({
+            "success": False,
+            "message": "Missing requester ID."
+        }), 400
+
+    requester_res = (
+        supabase.table("users")
+        .select("id, role")
+        .eq("id", requester_id)
+        .maybe_single()
+        .execute()
+    )
+
+    requester = requester_res.data if requester_res and requester_res.data else None
+
+    if not requester or requester.get("role") not in ["Admin", "SuperAdmin"]:
+        return jsonify({
+            "success": False,
+            "message": "Unauthorized. Admin only."
+        }), 403
+
+    student_res = (
+        supabase.table("admin_student")
+        .select("id, status")
+        .eq("id", student_id)
+        .maybe_single()
+        .execute()
+    )
+
+    student = student_res.data if student_res and student_res.data else None
+
+    if not student:
+        return jsonify({
+            "success": False,
+            "message": "Student not found."
+        }), 404
+
+    if student.get("status") != "Archived":
+        return jsonify({
+            "success": False,
+            "message": "Only archived students can be restored."
+        }), 400
+
+    supabase.table("admin_student").update({
+        "status": "Active"
+    }).eq("id", student_id).execute()
+
+    return jsonify({
+        "success": True,
+        "message": "Student restored successfully."
+    }), 200
+
+
+@app.post('/api/mobile/admin/students/<int:student_id>/delete-permanent')
+def mobile_admin_delete_archived_student_permanent(student_id):
+    data = request.get_json(silent=True) or {}
+    requester_id = data.get("requester_id")
+
+    if not requester_id:
+        return jsonify({
+            "success": False,
+            "message": "Missing requester ID."
+        }), 400
+
+    requester_res = (
+        supabase.table("users")
+        .select("id, role")
+        .eq("id", requester_id)
+        .maybe_single()
+        .execute()
+    )
+
+    requester = requester_res.data if requester_res and requester_res.data else None
+
+    if not requester or requester.get("role") not in ["Admin", "SuperAdmin"]:
+        return jsonify({
+            "success": False,
+            "message": "Unauthorized. Admin only."
+        }), 403
+
+    student_res = (
+        supabase.table("admin_student")
+        .select("*")
+        .eq("id", student_id)
+        .maybe_single()
+        .execute()
+    )
+
+    student = student_res.data if student_res and student_res.data else None
+
+    if not student:
+        return jsonify({
+            "success": False,
+            "message": "Student not found."
+        }), 404
+
+    if student.get("status") != "Archived":
+        return jsonify({
+            "success": False,
+            "message": "Only archived students can be permanently deleted."
+        }), 400
+
+    user_id = student.get("user_id")
+
+    supabase.table("admin_student").delete().eq("id", student_id).execute()
+
+    if user_id:
+        supabase.table("users").delete().eq("id", user_id).execute()
+
+    return jsonify({
+        "success": True,
+        "message": "Student permanently deleted."
+    }), 200
+
+
+@app.post('/api/mobile/admin/reports/<int:report_id>/delete')
+def mobile_admin_delete_report(report_id):
+    data = request.get_json(silent=True) or {}
+    requester_id = data.get("requester_id")
+
+    if not requester_id:
+        return jsonify({
+            "success": False,
+            "message": "Missing requester ID."
+        }), 400
+
+    requester_res = (
+        supabase.table("users")
+        .select("id, role")
+        .eq("id", requester_id)
+        .maybe_single()
+        .execute()
+    )
+
+    requester = requester_res.data if requester_res and requester_res.data else None
+
+    if not requester or requester.get("role") not in ["Admin", "SuperAdmin"]:
+        return jsonify({
+            "success": False,
+            "message": "Unauthorized. Admin only."
+        }), 403
+
+    report_res = (
+        supabase.table("reports")
+        .select("id")
+        .eq("id", report_id)
+        .maybe_single()
+        .execute()
+    )
+
+    report = report_res.data if report_res and report_res.data else None
+
+    if not report:
+        return jsonify({
+            "success": False,
+            "message": "Report not found."
+        }), 404
+
+    supabase.table("reports").delete().eq("id", report_id).execute()
+
+    return jsonify({
+        "success": True,
+        "message": "Report deleted successfully."
+    }), 200
+
+
+@app.post('/api/mobile/admin/profile/update')
+def mobile_admin_update_profile():
+    data = request.get_json(silent=True) or {}
+    requester_id = data.get("requester_id")
+
+    if not requester_id:
+        return jsonify({
+            "success": False,
+            "message": "Missing requester ID."
+        }), 400
+
+    requester_res = (
+        supabase.table("users")
+        .select("*")
+        .eq("id", requester_id)
+        .maybe_single()
+        .execute()
+    )
+
+    requester = requester_res.data if requester_res and requester_res.data else None
+
+    if not requester or requester.get("role") not in ["Admin", "SuperAdmin"]:
+        return jsonify({
+            "success": False,
+            "message": "Unauthorized. Admin only."
+        }), 403
+
+    first_name = (data.get("first_name") or "").strip()
+    middle_name = (data.get("middle_name") or "").strip()
+    surname = (data.get("surname") or "").strip()
+    gender = (data.get("gender") or "").strip()
+    mobile = (data.get("mobile") or "").strip()
+    age = data.get("age")
+    birth_date = (data.get("birth_date") or "").strip()
+    barangay = (data.get("barangay") or "").strip()
+    street = (data.get("street") or "").strip()
+
+    required = {
+        "First name": first_name,
+        "Surname": surname,
+        "Gender": gender,
+        "Age": age,
+        "Birth date": birth_date,
+    }
+
+    missing = [key for key, value in required.items() if value in [None, ""]]
+
+    if missing:
+        return jsonify({
+            "success": False,
+            "message": "Missing: " + ", ".join(missing)
+        }), 400
+
+    if mobile and (not mobile.isdigit() or len(mobile) != 11):
+        return jsonify({
+            "success": False,
+            "message": "Mobile number must be 11 digits."
+        }), 400
+
+    try:
+        supabase.table("users").update({
+            "first_name": first_name,
+            "middle_name": middle_name,
+            "surname": surname,
+            "age": age,
+        }).eq("id", requester_id).execute()
+
+        details_res = (
+            supabase.table("admin_details")
+            .select("id")
+            .eq("user_id", requester_id)
+            .maybe_single()
+            .execute()
+        )
+
+        existing_details = details_res.data if details_res and details_res.data else None
+
+        details_payload = {
+            "user_id": requester_id,
+            "birth_date": birth_date,
+            "mobile": mobile,
+            "age": age,
+            "barangay": barangay,
+            "street": street,
+            "gender": gender,
+        }
+
+        if existing_details:
+            supabase.table("admin_details").update(details_payload).eq(
+                "user_id", requester_id
+            ).execute()
+        else:
+            details_payload["created_at"] = datetime.utcnow().isoformat()
+            supabase.table("admin_details").insert(details_payload).execute()
+
+        return jsonify({
+            "success": True,
+            "message": "Profile updated successfully."
+        }), 200
+
+    except Exception as e:
+        print("Mobile update admin profile error:", e)
+        return jsonify({
+            "success": False,
+            "message": str(e)
+        }), 500
 
 
 # -------------------------------
