@@ -5827,6 +5827,219 @@ def mobile_admin_update_profile():
             "message": str(e)
         }), 500
 
+@app.post('/api/mobile/teacher/attendance/save')
+def mobile_teacher_save_attendance():
+    data = request.get_json(silent=True) or {}
+
+    requester_id = data.get("requester_id")
+    selected_date = (data.get("date") or "").strip()
+    records = data.get("records") or []
+
+    if not requester_id:
+        return jsonify({
+            "success": False,
+            "message": "Missing requester ID."
+        }), 400
+
+    if not selected_date:
+        return jsonify({
+            "success": False,
+            "message": "Missing attendance date."
+        }), 400
+
+    teacher_res = (
+        supabase.table("teachers")
+        .select("id, first_name, surname, username, status")
+        .eq("id", requester_id)
+        .maybe_single()
+        .execute()
+    )
+
+    teacher = teacher_res.data if teacher_res and teacher_res.data else None
+
+    if not teacher:
+        return jsonify({
+            "success": False,
+            "message": "Unauthorized. Teacher account not found."
+        }), 403
+
+    if teacher.get("status") == "Archived":
+        return jsonify({
+            "success": False,
+            "message": "Teacher account is archived."
+        }), 403
+
+    if not isinstance(records, list) or len(records) == 0:
+        return jsonify({
+            "success": False,
+            "message": "No attendance records submitted."
+        }), 400
+
+    recorded_by = f"{teacher.get('first_name', '')} {teacher.get('surname', '')}".strip()
+    if not recorded_by:
+        recorded_by = teacher.get("username") or "Teacher"
+
+    saved_count = 0
+
+    try:
+        for item in records:
+            enrollment_id = item.get("enrollment_id")
+            status = (item.get("status") or "").strip()
+
+            if not enrollment_id or status not in ["Present", "Absent"]:
+                continue
+
+            # Remove existing record for same student/date first
+            supabase.table("attendance").delete() \
+                .eq("student_id", enrollment_id) \
+                .eq("date", selected_date) \
+                .execute()
+
+            supabase.table("attendance").insert({
+                "student_id": enrollment_id,
+                "date": selected_date,
+                "status": status,
+                "recorded_by": recorded_by,
+                "created_at": datetime.utcnow().isoformat()
+            }).execute()
+
+            saved_count += 1
+
+        return jsonify({
+            "success": True,
+            "message": f"Attendance saved successfully. ({saved_count} record/s)"
+        }), 200
+
+    except Exception as e:
+        print("Mobile teacher save attendance error:", e)
+        return jsonify({
+            "success": False,
+            "message": str(e)
+        }), 500
+
+
+@app.post('/api/mobile/teacher/reports/submit')
+def mobile_teacher_submit_report():
+    data = request.get_json(silent=True) or {}
+
+    requester_id = data.get("requester_id")
+    requester_username = (data.get("requester_username") or "").strip()
+    admin_student_id = data.get("admin_student_id")
+    report_type = (data.get("report_type") or "").strip()
+    content = (data.get("content") or "").strip()
+
+    if not requester_id and not requester_username:
+        return jsonify({
+            "success": False,
+            "message": "Missing teacher session."
+        }), 400
+
+    if not admin_student_id:
+        return jsonify({
+            "success": False,
+            "message": "Please select a student."
+        }), 400
+
+    if not report_type:
+        return jsonify({
+            "success": False,
+            "message": "Please select a report type."
+        }), 400
+
+    if not content:
+        return jsonify({
+            "success": False,
+            "message": "Report content is required."
+        }), 400
+
+    teacher = None
+
+    if requester_id:
+        teacher_res = (
+            supabase.table("teachers")
+            .select("*")
+            .eq("id", requester_id)
+            .maybe_single()
+            .execute()
+        )
+        teacher = teacher_res.data if teacher_res and teacher_res.data else None
+
+    if not teacher and requester_username:
+        teacher_res = (
+            supabase.table("teachers")
+            .select("*")
+            .eq("username", requester_username)
+            .maybe_single()
+            .execute()
+        )
+        teacher = teacher_res.data if teacher_res and teacher_res.data else None
+
+    if not teacher:
+        return jsonify({
+            "success": False,
+            "message": "Unauthorized. Teacher account not found."
+        }), 403
+
+    if teacher.get("status") == "Archived":
+        return jsonify({
+            "success": False,
+            "message": "Teacher account is archived."
+        }), 403
+
+    student_res = (
+        supabase.table("admin_student")
+        .select("*")
+        .eq("id", admin_student_id)
+        .maybe_single()
+        .execute()
+    )
+
+    admin_student = student_res.data if student_res and student_res.data else None
+
+    if not admin_student:
+        return jsonify({
+            "success": False,
+            "message": "Student not found in admin_student table."
+        }), 404
+
+    report_type_labels = {
+        "progress": "Learning Progress",
+        "attendance": "Attendance Summary",
+        "behavior": "Behavior Notes"
+    }
+
+    activity_name = report_type_labels.get(report_type, report_type)
+
+    try:
+        report_res = supabase.table("reports").insert({
+            "teacher_id": teacher["id"],
+            "student_id": admin_student["id"],
+            "activity_name": activity_name,
+            "submitted_at": datetime.utcnow().isoformat(),
+            "content": content,
+            "report_type": report_type,
+            "remarks": ""
+        }).execute()
+
+        if not report_res.data:
+            return jsonify({
+                "success": False,
+                "message": "Failed to submit report."
+            }), 500
+
+        return jsonify({
+            "success": True,
+            "message": "Report submitted successfully.",
+            "report": report_res.data[0]
+        }), 201
+
+    except Exception as e:
+        print("Mobile teacher submit report error:", e)
+        return jsonify({
+            "success": False,
+            "message": str(e)
+        }), 500
+
 
 # -------------------------------
 # API Endpoint example
