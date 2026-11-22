@@ -37,3 +37,8 @@ csvFiles/
 # User uploaded files
 static/uploads/*
 !static/uploads/.gitkeep
+
+static/uploads/
+static/uploads/*
+!static/uploads/**/
+!static/uploads/**/.gitkeep
