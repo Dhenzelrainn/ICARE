@@ -6,6 +6,7 @@ teacher_bp = Blueprint('teacher', __name__)
 from flask_login import login_required, current_user
 from flask import abort
 import os, json, re
+from dotenv import load_dotenv
 from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
 from werkzeug.utils import secure_filename
 import calendar
@@ -15,6 +16,8 @@ from flask import g
 import httpx
 import time
 from datetime import datetime
+
+load_dotenv()
 
 def to_date(date_str):
     try:
