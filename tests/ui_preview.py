@@ -402,6 +402,25 @@ def superadmin_dashboard_preview():
                 {"month": "Jun", "count": 24},
             ],
             "attendance": {"present": 18, "absent": 3, "late": 1},
+            "activityLogs": [
+                {
+                    "kind": "session.login",
+                    "label": "preview.admin",
+                    "details": "Logged in",
+                    "time": "Preview sample, 9:00 AM",
+                },
+            ],
+            "announcements": [
+                {
+                    "id": "preview-1",
+                    "title": "Sample announcement",
+                    "time": "Preview sample, Monday",
+                },
+            ],
+            "helpReports": {"new": 2, "inReview": 1},
+            "maintenance": "Off",
+            "activeUsers": 3,
+            "schoolYear": {"name": "Sample school year", "classes": 4},
             "recentActivities": [
                 {
                     "kind": "enrollment",

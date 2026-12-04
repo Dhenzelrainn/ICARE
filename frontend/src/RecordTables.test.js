@@ -14,13 +14,13 @@ const [
   adminAccountsStyles,
 ] = await Promise.all([
   readFile(new URL('./components/ui/table.jsx', import.meta.url), 'utf8'),
-  readFile(new URL('./components/SuperAdminStudentRecords.jsx', import.meta.url), 'utf8'),
+  readFile(new URL('./components/superadmin/records/SuperAdminStudentRecords.jsx', import.meta.url), 'utf8'),
   readFile(new URL('./App.css', import.meta.url), 'utf8'),
   readFile(new URL('../../static/css/app.css', import.meta.url), 'utf8'),
-  readFile(new URL('./pages/AdminStudents.css', import.meta.url), 'utf8'),
-  readFile(new URL('./pages/AdminTeachers.css', import.meta.url), 'utf8'),
-  readFile(new URL('./pages/TeacherStudents.css', import.meta.url), 'utf8'),
-  readFile(new URL('./pages/TeacherAttendance.css', import.meta.url), 'utf8'),
+  readFile(new URL('./pages/admin/students/AdminStudents.css', import.meta.url), 'utf8'),
+  readFile(new URL('./pages/admin/teachers/AdminTeachers.css', import.meta.url), 'utf8'),
+  readFile(new URL('./pages/teacher/TeacherStudents.css', import.meta.url), 'utf8'),
+  readFile(new URL('./pages/teacher/TeacherAttendance.css', import.meta.url), 'utf8'),
   readFile(
     new URL('../../static/css/superadmin-admins.css', import.meta.url),
     'utf8',

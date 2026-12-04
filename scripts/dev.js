@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
+import { freePorts } from './ports.js'
 
 const projectRoot = fileURLToPath(new URL('..', import.meta.url))
 const isWindows = process.platform === 'win32'
@@ -30,6 +31,8 @@ for (const [name, filePath] of [
     process.exit(1)
   }
 }
+
+if (!(await freePorts([5000, 5173], projectRoot))) process.exit(1)
 
 const children = []
 let shuttingDown = false

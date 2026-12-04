@@ -1,0 +1,252 @@
+.role-shell .admin-students-header {
+  margin-bottom: var(--space-6);
+}
+
+.role-shell .admin-students-header p,
+.role-shell .admin-student-detail-header p {
+  margin: var(--space-2) 0 0;
+  color: var(--color-muted);
+}
+
+.role-shell .admin-students-search {
+  display: grid;
+  max-width: 48rem;
+  margin-bottom: var(--space-6);
+  gap: var(--space-3);
+}
+
+.role-shell .admin-students-search h2 {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: var(--font-size-lg);
+}
+
+.role-shell .admin-students-search form {
+  display: flex;
+  min-width: 0;
+  align-items: flex-end;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.role-shell .admin-students-search__field {
+  display: grid;
+  min-width: min(100%, 16rem);
+  flex: 1 1 16rem;
+  gap: var(--space-1);
+}
+
+.role-shell .admin-students-search__field label {
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+}
+
+.role-shell .admin-students-search__field input,
+.role-shell .admin-students-search .btn,
+.role-shell .admin-student-detail-header .btn,
+.role-shell .admin-students-details-link,
+.role-shell .admin-students-empty .btn {
+  min-height: 44px;
+}
+
+.role-shell .admin-students-search__field input {
+  border-color: var(--color-border);
+  color: var(--color-text);
+}
+
+.role-shell .admin-students-page .btn-primary {
+  border-color: var(--color-primary);
+  background-color: var(--color-primary);
+  color: var(--color-canvas);
+}
+
+.role-shell .admin-students-page .btn-primary:hover,
+.role-shell .admin-students-page .btn-primary:active {
+  border-color: var(--color-primary-hover);
+  background-color: var(--color-primary-hover);
+  color: var(--color-canvas);
+}
+
+.role-shell .admin-students-page .btn-outline-primary {
+  border-color: var(--color-primary-border);
+  color: var(--color-primary);
+}
+
+.role-shell .admin-students-page .btn-outline-primary:hover,
+.role-shell .admin-students-page .btn-outline-primary:active {
+  border-color: var(--color-primary);
+  background-color: var(--color-primary);
+  color: var(--color-canvas);
+}
+
+.role-shell .admin-students-page .btn:active {
+  transform: translateY(1px);
+}
+
+.role-shell .admin-students-scroll-hint {
+  margin: 0 0 var(--space-2);
+  color: var(--color-muted);
+  font-size: var(--font-size-sm);
+}
+
+.role-shell .admin-students-table-region {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-canvas);
+  overscroll-behavior-inline: contain;
+}
+
+.role-shell .admin-students-table-region:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: -4px;
+}
+
+.role-shell .admin-students-table {
+  min-width: 52rem;
+  margin-bottom: 0;
+  table-layout: auto;
+  color: var(--color-text);
+}
+
+.role-shell .admin-students-table > :is(thead, tbody) > tr {
+  height: var(--record-table-row-height);
+}
+
+.role-shell .admin-students-table th {
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.role-shell .admin-students-table th,
+.role-shell .admin-students-table td {
+  padding: var(--record-table-cell-block-padding) var(--record-table-cell-inline-padding);
+  border-color: var(--color-border);
+  text-align: center;
+  vertical-align: middle;
+}
+
+.role-shell .admin-students-table td:first-child {
+  min-width: 12rem;
+}
+
+.role-shell .admin-students-id {
+  overflow-wrap: anywhere;
+}
+
+.role-shell .admin-students-details-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+.role-shell .admin-students-empty {
+  max-width: 48rem;
+  padding: var(--space-6) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-canvas);
+}
+
+.role-shell .admin-students-empty h2 {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: var(--font-size-lg);
+}
+
+.role-shell .admin-students-empty p {
+  margin: var(--space-2) 0 0;
+  color: var(--color-text);
+}
+
+.role-shell .admin-students-empty .btn {
+  display: inline-flex;
+  margin-top: var(--space-3);
+  align-items: center;
+  justify-content: center;
+}
+
+.role-shell .admin-student-detail-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.role-shell .admin-student-detail-header > div {
+  min-width: 0;
+}
+
+.role-shell .admin-student-detail-record {
+  width: 100%;
+  max-width: 60rem;
+  padding: clamp(var(--space-4), 4vw, var(--space-6));
+}
+
+.role-shell .admin-student-detail-record h2 {
+  margin: 0 0 var(--space-4);
+  color: var(--color-ink);
+  font-size: var(--font-size-lg);
+}
+
+.role-shell .admin-student-detail-record dl {
+  display: grid;
+  margin: 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4) var(--space-6);
+}
+
+.role-shell .admin-student-detail-record dl > div {
+  min-width: 0;
+}
+
+.role-shell .admin-student-detail-record dt {
+  color: var(--color-muted);
+  font-size: var(--font-size-sm);
+}
+
+.role-shell .admin-student-detail-record dd {
+  margin: var(--space-1) 0 0;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 520px) {
+  .role-shell .admin-students-search form {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .role-shell .admin-students-search__field {
+    width: 100%;
+    flex: 0 0 auto;
+  }
+
+  .role-shell .admin-students-search .btn,
+  .role-shell .admin-student-detail-header .btn,
+  .role-shell .admin-students-empty .btn {
+    width: 100%;
+  }
+
+  .role-shell .admin-student-detail-header {
+    flex-direction: column;
+  }
+
+  .role-shell .admin-student-detail-record dl {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+  }
+}
+
+@media (min-width: 521px) and (max-width: 800px) {
+  .role-shell .admin-student-detail-record dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

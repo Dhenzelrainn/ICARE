@@ -49,3 +49,10 @@ supabase/snippets/
 docs/
 *.md
 !README.md
+
+# Local AI tool settings and browser test logs
+.gemini/
+.github/hooks/
+.impeccable/
+.opencode/
+.playwright-mcp/

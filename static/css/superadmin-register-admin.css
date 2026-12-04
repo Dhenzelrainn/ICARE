@@ -241,7 +241,7 @@
   width: 100%;
   min-width: 0;
   min-height: 44px;
-  border: 1px solid var(--color-muted);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   color: var(--color-text);
 }
@@ -250,7 +250,7 @@
   width: 100%;
   min-width: 0;
   min-height: 44px;
-  border-color: var(--color-muted);
+  border-color: var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-canvas);
   color: var(--color-text);
@@ -368,7 +368,7 @@
 
 .superadmin-portal .registration-photo__button {
   min-height: 44px;
-  border-color: var(--color-muted);
+  border-color: var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-canvas);
   color: var(--color-text);
@@ -506,7 +506,7 @@
   padding: var(--space-2) var(--space-4);
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--color-muted);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   font: inherit;
   font-weight: 700;

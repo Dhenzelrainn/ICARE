@@ -30,34 +30,34 @@ const [
       new URL('../../static/css/superadmin-admins.css', import.meta.url),
       'utf8',
     ),
-    readFile(new URL('./pages/AdminTeachers.css', import.meta.url), 'utf8'),
+    readFile(new URL('./pages/admin/teachers/AdminTeachers.css', import.meta.url), 'utf8'),
     readFile(
       new URL('../../static/css/superadmin-register-admin.css', import.meta.url),
       'utf8',
     ),
     readFile(new URL('./components/ui/pagination.jsx', import.meta.url), 'utf8'),
-    readFile(new URL('./pages/SuperAdminStudents.jsx', import.meta.url), 'utf8'),
+    readFile(new URL('./pages/superadmin/records/SuperAdminStudents.jsx', import.meta.url), 'utf8'),
     readFile(
-      new URL('./components/SuperAdminStudentRecords.jsx', import.meta.url),
+      new URL('./components/superadmin/records/SuperAdminStudentRecords.jsx', import.meta.url),
       'utf8',
     ),
-    readFile(new URL('./pages/SuperAdminTeachers.jsx', import.meta.url), 'utf8'),
-    readFile(new URL('./pages/AdminAccounts.jsx', import.meta.url), 'utf8'),
+    readFile(new URL('./pages/superadmin/records/SuperAdminTeachers.jsx', import.meta.url), 'utf8'),
+    readFile(new URL('./pages/superadmin/accounts/AdminAccounts.jsx', import.meta.url), 'utf8'),
     readFile(
-      new URL('./pages/SuperAdminAdminRecords.jsx', import.meta.url),
-      'utf8',
-    ),
-    readFile(
-      new URL('./pages/SuperAdminGamified.jsx', import.meta.url),
+      new URL('./pages/superadmin/records/SuperAdminAdminRecords.jsx', import.meta.url),
       'utf8',
     ),
     readFile(
-      new URL('./pages/AdminDashboard.jsx', import.meta.url),
+      new URL('./pages/superadmin/games/SuperAdminGamified.jsx', import.meta.url),
+      'utf8',
+    ),
+    readFile(
+      new URL('./pages/admin/dashboard/AdminDashboard.jsx', import.meta.url),
       'utf8',
     ),
     readFile(new URL('./components/ui/badge.jsx', import.meta.url), 'utf8'),
-    readFile(new URL('./pages/AdminRegistration.jsx', import.meta.url), 'utf8'),
-    readFile(new URL('./pages/AdminTeachers.jsx', import.meta.url), 'utf8'),
+    readFile(new URL('./pages/superadmin/accounts/AdminRegistration.jsx', import.meta.url), 'utf8'),
+    readFile(new URL('./pages/admin/teachers/AdminTeachers.jsx', import.meta.url), 'utf8'),
     readFile(new URL('./components/ui/table.jsx', import.meta.url), 'utf8'),
   ])
 
@@ -104,6 +104,17 @@ test('shared role sidebar sections use a tighter inter-group gap', () => {
   )
 })
 
+test('React role sidebar hover is a solid navy fill with white text and icons', () => {
+  assert.match(
+    styles,
+    /body\.role-shell \.role-sidebar \.sidebar-nav \.role-sidebar-link:hover:not\(\[data-active\]\):not\(\[aria-current="page"\]\):not\(:disabled\),[\s\S]*?\.sidebar-footer \.role-sidebar-link:hover:not\(\[data-active\]\):not\(\[aria-current="page"\]\)\s*\{\s*background:\s*var\(--color-primary\);\s*color:\s*var\(--color-canvas\);/,
+  )
+  assert.match(
+    styles,
+    /\.sidebar-footer \.role-sidebar-link:hover:not\(\[data-active\]\):not\(\[aria-current="page"\]\) svg\s*\{\s*color:\s*var\(--color-canvas\);/,
+  )
+})
+
 test('shared sidebar hover uses the documented surface without replacing the active state', () => {
   assert.match(
     shellStyles,
@@ -112,10 +123,6 @@ test('shared sidebar hover uses the documented surface without replacing the act
   assert.match(
     shellStyles,
     /:is\(\.role-shell,\s*\.superadmin-portal\) \.sidebar-nav :is\(\.nav-link,\s*\.role-sidebar-link\):hover:not\(\.active\):not\(\[aria-current="page"\]\):not\(\[data-active\]\) i,[\s\S]*?:is\(\.role-shell,\s*\.superadmin-portal\) \.sidebar-footer :is\(\.nav-link,\s*\.role-sidebar-link\):hover:not\(\.active\):not\(\[aria-current="page"\]\):not\(\[data-active\]\) i\s*\{[^}]*color:\s*var\(--color-primary\);/,
-  )
-  assert.match(
-    styles,
-    /body\.role-shell \.role-sidebar \.sidebar-nav \.role-sidebar-link:hover:not\(\[data-active\]\):not\(\[aria-current="page"\]\) svg,[\s\S]*?body\.role-shell \.role-sidebar \.sidebar-footer \.role-sidebar-link:hover:not\(\[data-active\]\):not\(\[aria-current="page"\]\) svg\s*\{[^}]*color:\s*var\(--color-primary\);/,
   )
   assert.match(
     shellStyles,
@@ -451,9 +458,9 @@ test('Admin, Teacher, and Student statuses use outlined semantic badges', () => 
 })
 
 test('Admin teacher and registration progress badges share the outlined treatment', () => {
-  assert.match(adminTeachersPage, /from ['"]\.\.\/components\/ui\/badge\.jsx['"]/)
+  assert.match(adminTeachersPage, /from ['"]\.\.\/\.\.\/\.\.\/components\/ui\/badge\.jsx['"]/)
   assert.match(adminTeachersPage, /<Badge[\s\S]*?className=\{`admin-teachers-status/)
-  assert.match(adminRegistration, /from ['"]\.\.\/components\/ui\/badge\.jsx['"]/)
+  assert.match(adminRegistration, /from ['"]\.\.\/\.\.\/\.\.\/components\/ui\/badge\.jsx['"]/)
   assert.match(adminRegistration, /<Badge[\s\S]*?className="registration-summary__status"/)
 
   assert.match(

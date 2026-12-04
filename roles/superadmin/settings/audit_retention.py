@@ -195,12 +195,14 @@ _FIXED_SUMMARIES = {
     SECURITY_POLICY_KEY: "Security policy updated.",
     "operations.maintenance_window": "Maintenance window updated.",
     "operations.privacy_notice": "Privacy Notice updated.",
+    "retention.help_feedback": "Help & Feedback retention updated.",
 }
 _SETTING_LABELS = {
     AUDIT_RETENTION_SETTING.key: "Audit event retention",
     SECURITY_POLICY_KEY: "Session and sign-in policy",
     "operations.maintenance_window": "Maintenance mode",
     "operations.privacy_notice": "Privacy Notice",
+    "retention.help_feedback": "Help & Feedback retention",
 }
 
 
@@ -362,6 +364,7 @@ def is_settings_audit_api_path(path):
         path == "/api/superadmin/settings/audit-retention"
         or path == "/api/superadmin/settings/audit-retention/preview"
         or path == "/api/superadmin/settings/security"
+        or path.startswith("/api/superadmin/settings/retention/")
         or path == "/api/superadmin/settings/maintenance"
         or path == "/api/superadmin/settings/maintenance/cancel"
         or path == "/api/superadmin/settings/privacy-notice"

@@ -127,7 +127,7 @@ class RequestHardeningTests(unittest.TestCase):
         self.assertEqual(response.status_code, 413)
 
     def test_barangay_errors_do_not_leak_details(self):
-        with patch("app.json.load", side_effect=OSError("C:/secret/path")):
+        with patch("roles.admin.routes.json.load", side_effect=OSError("C:/secret/path")):
             with flask_app.test_request_context("/api/barangays"):
                 response, status = flask_app.view_functions["get_barangays"]()
 

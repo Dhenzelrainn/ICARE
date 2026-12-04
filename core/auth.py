@@ -206,6 +206,15 @@ class SupabaseAuthProvider:
         client.auth.set_session(access_token, refresh_token)
         client.auth.sign_out({"scope": "local"})
 
+    def set_password(self, user_id: str, password: str) -> None:
+        client = self._client(self._secret_key, auth_admin=True)
+        try:
+            client.auth.admin.update_user_by_id(user_id, {"password": password})
+        except Exception as exc:
+            if _has_status(exc, 400) or _has_status(exc, 422):
+                raise AuthenticationRejected() from exc
+            raise AuthenticationUnavailable() from exc
+
     def create_user_scoped_client(self, access_token: str) -> Any:
         client = self._client(self._publishable_key)
         client.postgrest.auth(access_token)
@@ -422,7 +431,12 @@ READ_ROLES: dict[str, frozenset[str]] = {
     "superadmin_activity_log": _SUPERADMIN_READERS,
     "superadmin_activity_api": _SUPERADMIN_READERS,
     "superadmin_activity_details_api": _SUPERADMIN_READERS,
+    "superadmin_account_api": _SUPERADMIN_READERS,
+    "superadmin_account_cover_api": _SUPERADMIN_READERS,
+    "superadmin_account_page": _SUPERADMIN_READERS,
+    "superadmin_account_photo_api": _SUPERADMIN_READERS,
     "superadmin_admin_accounts_api": _SUPERADMIN_READERS,
+    "superadmin_dashboard_api": _SUPERADMIN_READERS,
     "superadmin_audit_retention_api": _SUPERADMIN_READERS,
     "superadmin_security_settings_api": _SUPERADMIN_READERS,
     "superadmin_maintenance_settings_api": _SUPERADMIN_READERS,
@@ -440,6 +454,8 @@ READ_ROLES: dict[str, frozenset[str]] = {
     "superadmin_messages_page": _SUPERADMIN_READERS,
     "superadmin_messages_recipients_api": _SUPERADMIN_READERS,
     "superadmin_general_settings_api": _SUPERADMIN_READERS,
+    "superadmin_help_feedback_retention_api": _SUPERADMIN_READERS,
+    "superadmin_integration_status_api": _SUPERADMIN_READERS,
     "superadmin_notification_preference_api": _SUPERADMIN_READERS,
     "superadmin_notifications_api": _SUPERADMIN_READERS,
     "superadmin_games_activities": _SUPERADMIN_READERS,
@@ -459,6 +475,9 @@ READ_ROLES: dict[str, frozenset[str]] = {
 WRITE_ROLES: dict[str, frozenset[str]] = {
     "announcement_mark_read_api": _ANNOUNCEMENT_READERS,
     "help_feedback_create_api": _HELP_FEEDBACK_SUBMITTERS,
+    "superadmin_account_deactivate_api": _SUPERADMIN_READERS,
+    "superadmin_account_password_api": _SUPERADMIN_READERS,
+    "superadmin_account_update_api": _SUPERADMIN_READERS,
     "superadmin_activity_revoke_api": _SUPERADMIN_READERS,
     "superadmin_audit_retention_preview_api": _SUPERADMIN_READERS,
     "superadmin_audit_retention_update_api": _SUPERADMIN_READERS,
@@ -477,6 +496,8 @@ WRITE_ROLES: dict[str, frozenset[str]] = {
     "superadmin_messages_send_api": _SUPERADMIN_READERS,
     "superadmin_messages_unarchive_api": _SUPERADMIN_READERS,
     "superadmin_help_feedback_status_api": _SUPERADMIN_READERS,
+    "superadmin_help_feedback_retention_preview_api": _SUPERADMIN_READERS,
+    "superadmin_help_feedback_retention_update_api": _SUPERADMIN_READERS,
 }
 
 # GET is an authorized read page; write methods stay unavailable.

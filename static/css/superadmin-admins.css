@@ -45,7 +45,7 @@
 
 .superadmin-portal .admin-accounts-page .btn-outline-primary {
   --bs-btn-color: var(--color-primary);
-  --bs-btn-border-color: var(--color-primary);
+  --bs-btn-border-color: var(--color-primary-border);
   --bs-btn-hover-bg: var(--color-primary);
   --bs-btn-hover-border-color: var(--color-primary);
   --bs-btn-hover-color: var(--color-canvas);
@@ -127,7 +127,7 @@
 .superadmin-portal .admin-accounts-search-field .admin-accounts-search-input {
   min-height: 44px;
   padding: var(--space-2) var(--space-4) var(--space-2) 2.75rem;
-  border-color: var(--color-muted);
+  border-color: var(--color-border);
   border-radius: var(--radius-md);
   background-color: var(--color-canvas);
   color: var(--color-text);
@@ -173,7 +173,7 @@
 }
 
 .superadmin-portal .admin-accounts-clear {
-  border-color: var(--color-muted);
+  border-color: var(--color-border);
   color: var(--color-text);
 }
 

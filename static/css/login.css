@@ -1,10 +1,10 @@
 :root {
   --login-canvas: #0b2c80;
-  --login-mesh-scrim: rgb(7 29 89 / 65%);
+  --login-mesh-scrim: rgb(7 29 89 / 62%);
   --login-ink: #16243a;
   --login-muted: #5b6b80;
   --login-field: #fbfcff;
-  --login-field-border: #8492a6;
+  --login-field-border: var(--color-border, #d7e1ea);
   --login-action: #0b4fce;
   --login-action-hover: #083c9e;
   --login-focus: #0b4fce;
@@ -32,15 +32,16 @@ body.login-page {
   background-color: var(--login-canvas);
   background-image:
     linear-gradient(var(--login-mesh-scrim), var(--login-mesh-scrim)),
-    radial-gradient(ellipse 34% 42% at -4% 42%, rgb(252 62 61 / 48%), transparent 68%),
-    radial-gradient(ellipse 28% 28% at 12% 104%, rgb(63 194 73 / 60%), transparent 70%),
-    radial-gradient(ellipse 26% 24% at 50% 102%, rgb(253 192 3 / 72%), transparent 70%),
-    radial-gradient(ellipse 32% 38% at 102% 4%, rgb(58 130 252 / 52%), transparent 70%),
-    radial-gradient(ellipse 34% 42% at 103% 80%, rgb(0 174 159 / 58%), transparent 70%),
-    radial-gradient(ellipse 30% 34% at 60% 4%, rgb(158 54 177 / 62%), transparent 70%),
-    radial-gradient(ellipse 30% 26% at 2% 104%, rgb(113 50 165 / 30%), transparent 74%),
+    radial-gradient(ellipse 30% 34% at 14% 4%, rgb(63 194 73 / 100%), transparent 70%),
+    radial-gradient(ellipse 34% 42% at -4% 42%, rgb(252 62 61 / 100%), transparent 68%),
+    radial-gradient(ellipse 28% 28% at 12% 104%, rgb(63 194 73 / 100%), transparent 70%),
+    radial-gradient(ellipse 26% 24% at 50% 102%, rgb(253 192 3 / 100%), transparent 70%),
+    radial-gradient(ellipse 32% 38% at 102% 4%, rgb(58 130 252 / 100%), transparent 70%),
+    radial-gradient(ellipse 34% 42% at 103% 80%, rgb(0 174 159 / 100%), transparent 70%),
+    radial-gradient(ellipse 30% 34% at 60% 4%, rgb(158 54 177 / 100%), transparent 70%),
+    radial-gradient(ellipse 30% 26% at 2% 104%, rgb(113 50 165 / 55%), transparent 74%),
     linear-gradient(135deg, #15449f 0%, #0b2c80 55%, #071d59 100%);
-  background-blend-mode: normal, screen, screen, screen, screen, screen, screen, screen, normal;
+  background-blend-mode: normal, screen, screen, screen, screen, screen, screen, screen, screen, normal;
   background-attachment: fixed;
   background-repeat: no-repeat;
   color: #fff;
@@ -182,150 +183,71 @@ body.login-page {
   color: #8f1d14;
 }
 
-.login-message--success {
-  background: #f0fdf4;
-  color: #166534;
+/* Bootstrap's !important utilities (.gap-5, .border) collide with shadcn class names. */
+.login-form [data-slot="field-group"] {
+  gap: 1.35rem !important;
 }
 
-.login-message--info {
-  background: #eff6ff;
-  color: #16417a;
-}
-
-.login-form {
-  display: grid;
-  gap: 1.35rem;
-}
-
-.login-field {
-  display: grid;
-  min-width: 0;
-  gap: 0.5rem;
-}
-
-.login-field label {
+.login-form [data-slot="field-label"] {
+  margin: 0;
   color: var(--login-ink);
-  cursor: pointer;
-  font-size: 0.875rem;
   font-weight: 600;
-  line-height: 1.4;
 }
 
-.login-input {
-  position: relative;
-  display: flex;
-  min-width: 0;
-  min-height: 3.5rem;
-  align-items: center;
-  border: 1px solid var(--login-field-border);
+.login-form [data-slot="input"],
+.login-form [data-slot="input-group"] {
+  height: 3.5rem;
+  border: 1px solid var(--login-field-border) !important;
   border-radius: var(--login-control-radius);
   background: var(--login-field);
-  transition: border-color 140ms ease, box-shadow 140ms ease;
 }
 
-.login-input:focus-within {
-  border-color: var(--login-action);
-  box-shadow: 0 0 0 3px rgb(11 79 206 / 16%);
-}
-
-.login-input:has(input:focus-visible) {
-  outline: 3px solid var(--login-focus);
-  outline-offset: 2px;
-}
-
-.login-input > svg {
-  position: absolute;
-  left: 1.05rem;
-  width: 1.25rem;
-  height: 1.25rem;
-  flex: 0 0 auto;
-  color: #64748b;
-  pointer-events: none;
-}
-
-.login-input input {
-  width: 100%;
-  min-width: 0;
-  min-height: 3.4rem;
-  padding: 0.75rem 1rem 0.75rem 3rem;
-  border: 0;
-  border-radius: inherit;
+.login-form [data-slot="input-group-control"] {
+  height: 100%;
+  border: 0 !important;
   outline: 0;
-  background: transparent;
+}
+
+.login-form input {
   color: var(--login-ink);
-  font: inherit;
   font-size: 1rem;
 }
 
-.login-input input[type="password"]::-ms-reveal {
-  display: none;
-}
-
-.login-input input::placeholder {
+.login-form input::placeholder {
   color: #637286;
-  opacity: 1;
 }
 
-.login-input input:focus-visible {
-  outline: 0;
-}
-
-.password-toggle {
-  display: grid;
-  width: 2.75rem;
-  min-width: 2.75rem;
-  min-height: 2.75rem;
-  margin-right: 0.35rem;
-  padding: 0.6rem;
-  place-items: center;
-  border: 0;
-  border-radius: 0.7rem;
-  background: transparent;
-  color: #606f84;
-  cursor: pointer;
-  transition: background-color 140ms ease, color 140ms ease;
-}
-
-.password-toggle:hover {
-  background: #eef2f8;
-  color: #24344a;
-}
-
-.password-toggle:active {
-  background: #e2e8f0;
-  color: #24344a;
-}
-
-.password-toggle:disabled {
-  background: #e6edf3;
-  color: #526574;
-  cursor: not-allowed;
-}
-
-.password-toggle svg {
-  width: 1.25rem;
-  height: 1.25rem;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 1.8;
-}
-
-.password-toggle .password-eye-slash {
-  display: inline;
-}
-
-.password-toggle[aria-pressed="true"] .password-eye-slash {
+.login-form input[type="password"]::-ms-reveal {
   display: none;
+}
+
+.login-form .password-toggle {
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 0 !important;
+  color: #606f84;
+}
+
+/* A thin coloured border plus a faint halo: visible, without a heavy ring.
+   The transparent outline keeps focus visible in forced-colours mode. */
+.login-page .login-form [data-slot="input"]:focus-visible,
+.login-page .login-form [data-slot="input-group"]:has(input:focus-visible) {
+  border-color: var(--login-focus) !important;
+  outline: 2px solid transparent;
+  box-shadow: 0 0 0 3px rgb(11 79 206 / 14%);
+}
+
+.login-page .login-form [data-slot="input-group-control"]:focus-visible {
+  outline: 0;
 }
 
 .login-submit {
   width: 100%;
+  height: auto;
   min-height: 3.5rem;
   margin-top: 0.3rem;
   padding: 0.75rem 1.5rem;
-  border: 0;
+  border: 0 !important;
   border-radius: var(--login-control-radius);
   background: var(--login-action);
   box-shadow: 0 0.85rem 1.75rem rgb(11 79 206 / 26%);
@@ -336,6 +258,10 @@ body.login-page {
   font-weight: 600;
   letter-spacing: 0.01em;
   transition: background-color 170ms ease, box-shadow 170ms ease, transform 170ms ease;
+}
+
+.login-page .login-form .login-submit {
+  border: 0 !important;
 }
 
 .login-submit:hover {
@@ -367,7 +293,7 @@ body.login-page {
   display: grid;
   width: 100%;
   height: 0.32rem;
-  margin-top: 1.15rem;
+  margin-top: 0;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   overflow: hidden;
   border-radius: 999px;
@@ -480,18 +406,8 @@ body.login-page {
     font-size: 1.75rem;
   }
 
-  .login-input input {
-    padding-right: 0.25rem;
-    padding-left: 2.8rem;
-    font-size: 0.94rem;
-  }
-
-  .login-input input::placeholder {
+  .login-form input::placeholder {
     font-size: 0.875rem;
-  }
-
-  .login-input > svg {
-    left: 0.85rem;
   }
 }
 
@@ -518,4 +434,79 @@ body.login-page {
 .login-privacy:focus-visible {
   outline: 3px solid var(--login-focus);
   outline-offset: 2px;
+}
+
+/* Sonner ships its own two-attribute rules, so these need one more. */
+.login-toast[data-sonner-toast][data-styled='true'] {
+  min-height: 64px;
+  gap: 12px;
+  padding: 10px 48px 10px 14px;
+}
+
+.login-toast[data-sonner-toast][data-styled='true'] [data-title] {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.login-toast[data-sonner-toast][data-styled='true'] [data-description] {
+  font-size: 0.875rem;
+}
+
+.login-toast[data-sonner-toast][data-styled='true'] [data-icon] {
+  width: 32px;
+  height: 32px;
+  margin: 0;
+}
+
+.login-toast[data-sonner-toast][data-styled='true'] [data-close-button] {
+  top: 2px;
+  right: 2px;
+  left: auto;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  transform: none;
+}
+
+.login-toast__check {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  color: var(--color-success, #166534);
+}
+
+.login-toast__check svg {
+  width: 30px;
+  height: 30px;
+}
+
+/* Lucide's tick is short; enlarge it and keep the line the same weight. */
+.login-toast__check path {
+  stroke-width: calc(2px / 1.4);
+  transform: scale(1.4);
+  transform-origin: 12px 12px;
+}
+
+/* Plays once: the circle pops in, then the tick draws. */
+@media (prefers-reduced-motion: no-preference) {
+  .login-toast__check {
+    animation: login-check-pop 0.35s ease-out both;
+  }
+
+  .login-toast__check path {
+    stroke-dasharray: 10;
+    animation: login-check-draw 0.35s 0.25s ease-out both;
+  }
+}
+
+@keyframes login-check-pop {
+  from { transform: scale(0.4); opacity: 0; }
+  70% { transform: scale(1.12); }
+  to { transform: scale(1); opacity: 1; }
+}
+
+@keyframes login-check-draw {
+  from { stroke-dashoffset: 10; }
+  to { stroke-dashoffset: 0; }
 }

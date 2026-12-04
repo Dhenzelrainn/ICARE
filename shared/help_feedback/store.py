@@ -2,6 +2,8 @@ from core.service_client import service_client as _make_client
 
 
 REPORT_TABLE = "help_feedback_reports"
+# Hides reports past retention, even before cleanup deletes them.
+REPORT_VIEW = "visible_help_feedback_reports"
 REPORT_COLUMNS = (
     "id,category,title,description,status,created_at,updated_at,resolved_at"
 )
@@ -21,8 +23,8 @@ class HelpFeedbackStore:
         self._settings = settings
         self._client_factory = client_factory or _make_client
 
-    def _table(self):
-        return self._client_factory(self._settings).table(REPORT_TABLE)
+    def _table(self, name=REPORT_VIEW):
+        return self._client_factory(self._settings).table(name)
 
     @staticmethod
     def _execute(build_request):
@@ -75,7 +77,7 @@ class HelpFeedbackStore:
             "description": payload["description"],
         }
         rows = self._execute(
-            lambda: self._table()
+            lambda: self._table(REPORT_TABLE)
             .insert(insert_payload)
             .select(REPORT_COLUMNS)
         )

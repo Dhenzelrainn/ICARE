@@ -1,69 +1,70 @@
 import { lazy, Suspense, useLayoutEffect, useState } from 'react'
-import { AdminShell } from './components/AdminShell.jsx'
-import { SuperAdminShell } from './components/SuperAdminShell.jsx'
-import { StudentShell } from './components/StudentShell.jsx'
-import { TeacherShell } from './components/TeacherShell.jsx'
-import { readLoginPageData } from './features/loginPageData.js'
+import { AdminShell } from './components/admin/AdminShell.jsx'
+import { SuperAdminShell } from './components/superadmin/SuperAdminShell.jsx'
+import { StudentShell } from './components/student/StudentShell.jsx'
+import { TeacherShell } from './components/teacher/TeacherShell.jsx'
+import { readLoginPageData } from './features/shared/loginPageData.js'
 import { Toaster } from './components/ui/toast.jsx'
-import { AuthLogin } from './pages/AuthLogin.jsx'
-import { getGameMenu } from './features/gameMenus.js'
-import { getRoundRoute } from './features/roundRoute.js'
+import { AuthLogin } from './pages/shared/AuthLogin.jsx'
+import { getGameMenu } from './features/games/gameMenus.js'
+import { getRoundRoute } from './features/games/roundRoute.js'
 import {
   getPortalShellRole,
   getApprovedPage,
 } from './routes.js'
 
-const MaintenanceModePage = lazy(() => import('./pages/MaintenanceModePage.jsx'))
-const PrivacyNoticePage = lazy(() => import('./pages/PrivacyNotice.jsx'))
-const GameMenu = lazy(() => import('./pages/GameMenu.jsx'))
-const ColorRound = lazy(() => import('./pages/ColorRound.jsx'))
-const ShapeRound = lazy(() => import('./pages/ShapeRound.jsx'))
-const QuizRound = lazy(() => import('./pages/QuizRound.jsx'))
-const LetterRound = lazy(() => import('./pages/LetterRound.jsx'))
+const MaintenanceModePage = lazy(() => import('./pages/shared/MaintenanceModePage.jsx'))
+const PrivacyNoticePage = lazy(() => import('./pages/shared/PrivacyNotice.jsx'))
+const GameMenu = lazy(() => import('./pages/games/GameMenu.jsx'))
+const ColorRound = lazy(() => import('./pages/games/ColorRound.jsx'))
+const ShapeRound = lazy(() => import('./pages/games/ShapeRound.jsx'))
+const QuizRound = lazy(() => import('./pages/games/QuizRound.jsx'))
+const LetterRound = lazy(() => import('./pages/games/LetterRound.jsx'))
 const roundPages = { color: ColorRound, shape: ShapeRound, quiz: QuizRound, letter: LetterRound }
 
 const pageComponents = {
-  adminDashboard: lazy(() => import('./pages/AdminDashboard.jsx')),
-  adminActivities: lazy(() => import('./pages/AdminActivities.jsx')),
-  adminProfile: lazy(() => import('./pages/AdminProfile.jsx')),
-  adminStudents: lazy(() => import('./pages/AdminStudents.jsx')),
-  adminStudentDetail: lazy(() => import('./pages/AdminStudents.jsx')),
+  adminDashboard: lazy(() => import('./pages/admin/dashboard/AdminDashboard.jsx')),
+  adminActivities: lazy(() => import('./pages/admin/activities/AdminActivities.jsx')),
+  adminProfile: lazy(() => import('./pages/admin/profile/AdminProfile.jsx')),
+  adminStudents: lazy(() => import('./pages/admin/students/AdminStudents.jsx')),
+  adminStudentDetail: lazy(() => import('./pages/admin/students/AdminStudents.jsx')),
   adminReadUnavailable: lazy(
-    () => import('./pages/AdminReadUnavailable.jsx'),
+    () => import('./pages/admin/unavailable/AdminReadUnavailable.jsx'),
   ),
-  adminTeachers: lazy(() => import('./pages/AdminTeachers.jsx')),
-  teacherDashboard: lazy(() => import('./pages/TeacherDashboard.jsx')),
-  teacherStudents: lazy(() => import('./pages/TeacherStudents.jsx')),
+  adminTeachers: lazy(() => import('./pages/admin/teachers/AdminTeachers.jsx')),
+  teacherDashboard: lazy(() => import('./pages/teacher/TeacherDashboard.jsx')),
+  teacherStudents: lazy(() => import('./pages/teacher/TeacherStudents.jsx')),
   teacherAttendanceCalendar: lazy(
-    () => import('./pages/TeacherAttendanceCalendar.jsx'),
+    () => import('./pages/teacher/TeacherAttendanceCalendar.jsx'),
   ),
   teacherAttendanceDate: lazy(
-    () => import('./pages/TeacherAttendanceDate.jsx'),
+    () => import('./pages/teacher/TeacherAttendanceDate.jsx'),
   ),
   teacherUnavailable: lazy(
-    () => import('./pages/TeacherUnavailable.jsx'),
+    () => import('./pages/teacher/TeacherUnavailable.jsx'),
   ),
   teacherStudentDetail: lazy(
-    () => import('./pages/TeacherStudentDetail.jsx'),
+    () => import('./pages/teacher/TeacherStudentDetail.jsx'),
   ),
-  studentDashboard: lazy(() => import('./pages/StudentDashboard.jsx')),
-  dashboard: lazy(() => import('./pages/SuperAdminDashboard.jsx')),
-  activityLog: lazy(() => import('./pages/SuperAdminActivityLog.jsx')),
-  superadminSettings: lazy(() => import('./pages/SuperAdminSettings.jsx')),
-  superadminMessages: lazy(() => import('./pages/SuperAdminMessages.jsx')),
-  admins: lazy(() => import('./pages/AdminAccounts.jsx')),
-  teachers: lazy(() => import('./pages/SuperAdminTeachers.jsx')),
-  students: lazy(() => import('./pages/SuperAdminStudents.jsx')),
-  adminRecords: lazy(() => import('./pages/SuperAdminAdminRecords.jsx')),
-  gamified: lazy(() => import('./pages/SuperAdminGamified.jsx')),
+  studentDashboard: lazy(() => import('./pages/student/StudentDashboard.jsx')),
+  dashboard: lazy(() => import('./pages/superadmin/dashboard/SuperAdminDashboard.jsx')),
+  activityLog: lazy(() => import('./pages/superadmin/activity-log/SuperAdminActivityLog.jsx')),
+  superadminAccount: lazy(() => import('./pages/superadmin/account/SuperAdminAccount.jsx')),
+  superadminSettings: lazy(() => import('./pages/superadmin/settings/SuperAdminSettings.jsx')),
+  superadminMessages: lazy(() => import('./pages/superadmin/messages/SuperAdminMessages.jsx')),
+  admins: lazy(() => import('./pages/superadmin/accounts/AdminAccounts.jsx')),
+  teachers: lazy(() => import('./pages/superadmin/records/SuperAdminTeachers.jsx')),
+  students: lazy(() => import('./pages/superadmin/records/SuperAdminStudents.jsx')),
+  adminRecords: lazy(() => import('./pages/superadmin/records/SuperAdminAdminRecords.jsx')),
+  gamified: lazy(() => import('./pages/superadmin/games/SuperAdminGamified.jsx')),
   gamesActivities: lazy(
-    () => import('./pages/SuperAdminGamesActivities.jsx'),
+    () => import('./pages/superadmin/games/SuperAdminGamesActivities.jsx'),
   ),
   superadminAnnouncements: lazy(
-    () => import('./pages/SuperAdminAnnouncements.jsx'),
+    () => import('./pages/superadmin/announcements/SuperAdminAnnouncements.jsx'),
   ),
-  announcements: lazy(() => import('./pages/Announcements.jsx')),
-  helpFeedback: lazy(() => import('./pages/HelpFeedback.jsx')),
+  announcements: lazy(() => import('./pages/shared/Announcements.jsx')),
+  helpFeedback: lazy(() => import('./pages/shared/HelpFeedback.jsx')),
 }
 
 const pageLoadingMessages = {
@@ -83,6 +84,7 @@ const pageLoadingMessages = {
   studentDashboard: 'Loading student information.',
   dashboard: 'Loading dashboard.',
   activityLog: 'Loading activity log.',
+  superadminAccount: 'Loading Account.',
   superadminSettings: 'Loading Settings.',
   superadminMessages: 'Loading Messages.',
   admins: 'Loading admin accounts.',

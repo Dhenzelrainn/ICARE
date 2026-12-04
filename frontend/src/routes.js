@@ -195,6 +195,15 @@ const approvedPages = new Map([
     { page: 'activityLog', title: 'Activity log | Super Admin | iCare' },
   ],
   [
+    '/super_admin/account',
+    {
+      page: 'superadminAccount',
+      role: 'superadmin',
+      navPage: 'account',
+      title: 'Account | Super Admin | iCare',
+    },
+  ],
+  [
     '/super_admin/settings',
     {
       page: 'superadminSettings',

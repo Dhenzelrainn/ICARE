@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import mock_open, patch
 
-from app import _react_page_response, super_admin_admin_registration
+from app import _react_page_response
 from app import app as flask_app
 
 class TemplateFixtureTests(unittest.TestCase):
@@ -67,7 +67,7 @@ class TemplateFixtureTests(unittest.TestCase):
             "body.superadmin-dashboard {", 1
         )[1].split("}", 1)[0]
         self.assertIn("min-width: 0", dashboard_body_rules)
-        self.assertIn("--dashboard-control-border: #7f8c96", stylesheet)
+        self.assertIn("--dashboard-control-border: var(--color-border)", stylesheet)
         self.assertEqual(
             stylesheet.count("border: 1px solid var(--dashboard-control-border);"),
             1,
@@ -235,7 +235,7 @@ class TemplateFixtureTests(unittest.TestCase):
 
     def test_superadmin_registration_get_renders_without_database_reads(self):
         with flask_app.test_request_context("/super_admin/admins/register"):
-            html = super_admin_admin_registration()
+            html = flask_app.view_functions["super_admin_admin_registration"]()
 
         self.assertIsInstance(html, str)
         self.assertIn('<div id="root"></div>', html)
@@ -345,10 +345,6 @@ class TemplateFixtureTests(unittest.TestCase):
                 self.assertIn(b":focus-visible", response.data)
                 self.assertIn(b"outline: 3px solid var(--login-focus)", response.data)
                 self.assertIn(b'input[type="password"]::-ms-reveal', response.data)
-                self.assertIn(
-                    b'.password-toggle[aria-pressed="true"] .password-eye-slash',
-                    response.data,
-                )
                 self.assertIn(b"prefers-reduced-motion", response.data)
                 self.assertIn(b'font-family: "Fredoka"', response.data)
                 self.assertIn(b'font-family: "Inter"', response.data)
@@ -356,17 +352,17 @@ class TemplateFixtureTests(unittest.TestCase):
                 self.assertNotIn(b"fonts.googleapis.com", response.data)
                 self.assertIn(b"--login-action: #0b4fce", response.data)
                 self.assertIn(b"--login-action-hover: #083c9e", response.data)
-                self.assertIn(b"--login-field-border: #8492a6", response.data)
-                self.assertIn(b"rgb(252 62 61 / 48%)", response.data)
-                self.assertIn(b"rgb(63 194 73 / 60%)", response.data)
-                self.assertIn(b"rgb(253 192 3 / 72%)", response.data)
-                self.assertIn(b"rgb(58 130 252 / 52%)", response.data)
-                self.assertIn(b"rgb(0 174 159 / 58%)", response.data)
-                self.assertIn(b"rgb(158 54 177 / 62%)", response.data)
+                self.assertIn(b"--login-field-border: var(--color-border, #d7e1ea)", response.data)
+                self.assertIn(b"rgb(252 62 61 / 100%)", response.data)
+                self.assertIn(b"rgb(63 194 73 / 100%)", response.data)
+                self.assertIn(b"rgb(253 192 3 / 100%)", response.data)
+                self.assertIn(b"rgb(58 130 252 / 100%)", response.data)
+                self.assertIn(b"rgb(0 174 159 / 100%)", response.data)
+                self.assertIn(b"rgb(158 54 177 / 100%)", response.data)
                 self.assertIn(b"at 50% 102%", response.data)
                 self.assertIn(
                     b"background-blend-mode: normal, screen, screen, screen, "
-                    b"screen, screen, screen, screen, normal;",
+                    b"screen, screen, screen, screen, screen, normal;",
                     response.data,
                 )
                 eyebrow_styles = (

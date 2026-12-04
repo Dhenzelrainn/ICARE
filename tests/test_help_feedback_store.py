@@ -128,10 +128,12 @@ class FakeTable:
 class FakeClient:
     def __init__(self, reports=()):
         self.reports = FakeTable(reports)
+        self.names = []
 
     def table(self, name):
-        if name != "help_feedback_reports":
+        if name not in ("help_feedback_reports", "visible_help_feedback_reports"):
             raise AssertionError(f"Unexpected table: {name}")
+        self.names.append(name)
         return self.reports
 
 
@@ -237,6 +239,14 @@ class HelpFeedbackStoreTests(unittest.TestCase):
         self.assertEqual(updated["status"], "resolved")
         self.assertEqual(client.reports.rows[0]["status"], "resolved")
         self.assertEqual(client.reports.updates, [{"status": "resolved"}])
+
+    def test_reads_and_status_changes_use_the_expiry_aware_view(self):
+        store, client = self.make_store([report_row("report-1", "user-a")])
+
+        store.list_reports(status="", cursor=0, limit=20)
+        store.set_status("report-1", "in_review")
+
+        self.assertEqual(client.names, ["visible_help_feedback_reports"] * 2)
 
     def test_status_update_of_a_missing_report_is_not_found(self):
         store, _client = self.make_store()

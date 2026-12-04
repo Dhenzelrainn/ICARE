@@ -1062,7 +1062,7 @@ class TeacherRoleReadTests(unittest.TestCase):
 
     def test_teacher_attendance_calendar_renders_valid_navigation_and_heading(self):
         with patch(
-            "app._teacher_daycare_today",
+            "roles.teacher.routes._teacher_daycare_today",
             return_value=date(2026, 11, 15),
         ):
             response = self.client.get("/teacher/attendance/calendar")

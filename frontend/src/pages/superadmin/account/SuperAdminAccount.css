@@ -1,0 +1,408 @@
+/* Bootstrap's .border and .bg-primary utilities are important, so a few rules
+   here must be too. */
+
+.superadmin-portal .account-sections,
+.superadmin-portal .account-form {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-6);
+}
+
+.superadmin-portal .account-hero,
+.superadmin-portal .account-card {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-canvas);
+}
+
+.superadmin-portal .account-card {
+  display: grid;
+  gap: var(--space-6);
+  padding: var(--space-6);
+}
+
+.superadmin-portal .account-card--danger {
+  border-color: color-mix(in srgb, var(--color-danger) 30%, white);
+}
+
+.superadmin-portal .account-card--danger .account-card__heading h2 {
+  color: var(--color-danger);
+}
+
+.superadmin-portal .account-card__heading h2,
+.superadmin-portal .account-hero h2 {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+.superadmin-portal .account-card__heading p {
+  margin: var(--space-1) 0 0;
+  color: var(--color-muted);
+}
+
+.superadmin-portal .account-cover {
+  position: relative;
+  height: clamp(10rem, 20vw, 15rem);
+  background: var(--color-primary);
+}
+
+.superadmin-portal .account-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.superadmin-portal .account-cover__actions {
+  position: absolute;
+  top: var(--space-4);
+  right: var(--space-4);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.superadmin-portal .account-hero__body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-4) var(--space-6);
+  padding: 0 var(--space-6);
+}
+
+.superadmin-portal .account-hero__photo {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  margin-top: -56px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+
+.superadmin-portal .account-hero__photo:disabled {
+  cursor: not-allowed;
+}
+
+.superadmin-portal .account-hero__photo:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 3px;
+}
+
+/* Always visible, so touch users can tell the picture is clickable. */
+.superadmin-portal .account-hero__edit {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border: 1px solid var(--color-border);
+  border-radius: 50%;
+  background: var(--color-canvas);
+  color: var(--color-primary);
+}
+
+.superadmin-portal .account-hero__photo:hover:not(:disabled) .account-hero__edit {
+  background: var(--color-primary);
+  color: var(--color-canvas);
+}
+
+.superadmin-portal .account-hero__edit svg {
+  width: 18px;
+  height: 18px;
+}
+
+.superadmin-portal .account-hero__avatar {
+  width: 144px;
+  height: 144px;
+  border: 3px solid var(--color-canvas);
+  background: var(--color-canvas);
+}
+
+/* The Avatar component draws a second ring on top of the white one. */
+.superadmin-portal .account-hero__avatar::after {
+  border: 0 !important;
+}
+
+.superadmin-portal .account-hero__fallback {
+  background: var(--color-info-surface);
+  color: var(--color-primary);
+  font-size: 2.25rem;
+  font-weight: 700;
+}
+
+.superadmin-portal .account-hero__fallback svg {
+  width: 56px;
+  height: 56px;
+}
+
+.superadmin-portal .account-hero__identity {
+  display: grid;
+  flex: 1 1 16rem;
+  min-width: 0;
+  gap: var(--space-2);
+  padding-top: var(--space-4);
+}
+
+.superadmin-portal .account-role {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border-radius: 999px;
+  background: var(--color-info-surface);
+  color: var(--color-primary);
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+}
+
+.superadmin-portal .account-role svg,
+.superadmin-portal .account-hero__contacts svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+.superadmin-portal .account-hero__contacts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.superadmin-portal .account-hero__contacts li {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.superadmin-portal .account-hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+}
+
+.superadmin-portal .account-hero__footer {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-6) var(--space-6);
+}
+
+.superadmin-portal .account-pending {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: 8px;
+  background: var(--color-warning-surface);
+  color: var(--color-warning);
+}
+
+.superadmin-portal .account-pending p {
+  margin: 0;
+  font-weight: 600;
+}
+
+.superadmin-portal .account-help,
+.superadmin-portal .account-error {
+  margin: 0;
+  font-size: var(--font-size-sm);
+}
+
+.superadmin-portal .account-help {
+  color: var(--color-muted);
+}
+
+.superadmin-portal .account-error {
+  color: var(--color-danger);
+}
+
+.superadmin-portal .account-fields {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--space-4);
+}
+
+.superadmin-portal .account-stack {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.superadmin-portal .account-field {
+  gap: var(--space-2);
+}
+
+.superadmin-portal .account-field--third {
+  grid-column: span 2;
+}
+
+.superadmin-portal .account-field--half {
+  grid-column: span 3;
+}
+
+.superadmin-portal .account-field--full {
+  grid-column: 1 / -1;
+}
+
+.superadmin-portal .account-field label {
+  margin: 0;
+  font-weight: 600;
+}
+
+.superadmin-portal .account-field input {
+  height: 44px;
+  border-color: var(--color-border) !important;
+  background: var(--color-canvas) !important;
+  font-size: 1rem;
+}
+
+.superadmin-portal .account-field input#account-username {
+  background: var(--color-disabled) !important;
+}
+
+.superadmin-portal .account-field input:focus-visible,
+.superadmin-portal .account-button:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 3px;
+}
+
+.superadmin-portal .account-field p {
+  margin: 0;
+  color: var(--color-muted);
+}
+
+.superadmin-portal .account-button {
+  height: auto;
+  min-height: 44px;
+  padding-inline: var(--space-4);
+  border-radius: 8px !important;
+  cursor: pointer;
+}
+
+.superadmin-portal .account-button--icon {
+  width: 44px;
+  padding: 0;
+}
+
+.superadmin-portal .account-button--icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.superadmin-portal .account-button:disabled {
+  cursor: not-allowed;
+}
+
+.superadmin-portal .account-button--primary {
+  border-color: var(--color-primary) !important;
+  background: var(--color-primary) !important;
+  color: var(--color-canvas);
+}
+
+.superadmin-portal .account-button--primary:hover:not(:disabled) {
+  border-color: var(--color-primary-hover) !important;
+  background: var(--color-primary-hover) !important;
+  color: var(--color-canvas);
+}
+
+.superadmin-portal .account-button--secondary {
+  border: 1px solid color-mix(in srgb, var(--color-primary) 30%, white) !important;
+  background: var(--color-canvas) !important;
+  color: var(--color-primary);
+}
+
+.superadmin-portal .account-button--secondary:hover:not(:disabled) {
+  background: var(--color-primary) !important;
+  color: var(--color-canvas);
+}
+
+.superadmin-portal .account-button--danger {
+  border: 1px solid color-mix(in srgb, var(--color-danger) 30%, white) !important;
+  background: var(--color-canvas) !important;
+  color: var(--color-danger);
+}
+
+.superadmin-portal .account-button--danger:hover:not(:disabled),
+.superadmin-portal .account-button--danger-fill {
+  border-color: var(--color-danger) !important;
+  background: var(--color-danger) !important;
+  color: var(--color-canvas);
+}
+
+.superadmin-portal .account-button--danger-fill:hover:not(:disabled) {
+  color: var(--color-canvas);
+  filter: brightness(0.88);
+}
+
+.superadmin-portal .account-dialog {
+  max-width: min(28rem, calc(100vw - 2rem)) !important;
+  padding: var(--space-6);
+}
+
+.superadmin-portal .account-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+
+@media (max-width: 768px) {
+  .superadmin-portal .account-field--third,
+  .superadmin-portal .account-field--half {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 576px) {
+  .superadmin-portal .account-card {
+    padding: var(--space-4);
+  }
+
+  .superadmin-portal .account-cover {
+    height: 11rem;
+  }
+
+  .superadmin-portal .account-hero__body {
+    padding-inline: var(--space-4);
+  }
+
+  .superadmin-portal .account-hero__avatar {
+    width: 112px;
+    height: 112px;
+  }
+
+  .superadmin-portal .account-hero__identity {
+    flex-basis: 100%;
+    padding-top: 0;
+  }
+
+  .superadmin-portal .account-hero__actions {
+    padding-top: 0;
+  }
+
+  .superadmin-portal .account-hero__footer {
+    padding-inline: var(--space-4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .superadmin-portal .account-button {
+    transition: none;
+  }
+}

@@ -283,6 +283,17 @@ test('only the exact Super Admin Activity Log route resolves to its React page',
   assert.equal(getApprovedPage('/super_admin/activity-log/extra'), null)
 })
 
+test('only the exact Super Admin Account route resolves to its React page', () => {
+  assert.deepEqual(getApprovedPage('/super_admin/account'), {
+    page: 'superadminAccount',
+    role: 'superadmin',
+    navPage: 'account',
+    title: 'Account | Super Admin | iCare',
+  })
+  assert.equal(getApprovedPage('/super_admin/account/'), null)
+  assert.equal(getApprovedPage('/super_admin/account/photo'), null)
+})
+
 test('only the exact Super Admin Settings route resolves to its React page', () => {
   assert.deepEqual(getApprovedPage('/super_admin/settings'), {
     page: 'superadminSettings',
