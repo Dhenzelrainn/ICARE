@@ -397,7 +397,6 @@ test('other paths do not receive a React route fallback', () => {
     '/view_teacher/-7',
     '/view_teacher/7/',
     '/view_teacher/7/extra',
-    '/admin_graduated_students',
     '/admin/profile/edit',
     '/admin_students_accounts/',
     '/admin_enrollment/',
@@ -411,4 +410,19 @@ test('other paths do not receive a React route fallback', () => {
   ]) {
     assert.equal(getApprovedPage(path), null)
   }
+})
+
+test('retired Jinja Admin pages resolve to the unavailable React page', () => {
+  for (const path of ['/admin/archived_students', '/admin_graduated_students', '/add_teacher_admin', '/admin_base']) {
+    assert.equal(getApprovedPage(path)?.page, 'adminReadUnavailable', path)
+  }
+})
+
+test('the Privacy Notice is one exact public route', () => {
+  assert.deepEqual(getApprovedPage('/privacy-notice'), {
+    page: 'privacyNotice',
+    title: 'Privacy Notice | ICARE',
+  })
+  assert.equal(getApprovedPage('/privacy-notice/'), null)
+  assert.equal(getApprovedPage('/privacy-notice/2'), null)
 })

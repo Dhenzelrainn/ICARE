@@ -1,4 +1,7 @@
+import { animalItems, animalPools } from './animalQuestions.js'
 import { shuffled } from './gameChoices.js'
+import { lessonDone, lessonPools, lessonRows } from './lessonQuestions.js'
+import { lessonPrompt, lessonRules } from './lessonRules.js'
 import { oppositeQuestions } from './oppositeQuestions.js'
 import { weatherIcons, weatherNames, weatherStories } from './weatherQuestions.js'
 
@@ -75,6 +78,54 @@ function makeWeatherQuestions(level, round) {
   return names.map((name, index) => makeWeatherQuestion(prompt, name, names, weatherIcons[index]))
 }
 
+const animalRules = {
+  easy: { seconds: 20, mistakeLimit: 3 },
+  medium: { seconds: 15, mistakeLimit: 3 },
+  hard: { seconds: 30, mistakeLimit: 2 },
+  extreme: { seconds: 10, mistakeLimit: 1 },
+}
+
+function makeAnimalQuestions(level, round) {
+  const pool = animalPools[level][round - 1]
+  return animalItems[level][round - 1].map(([display, answer, ...fixed]) => {
+    const wrong = fixed.length ? fixed : shuffled(pool.filter(name => name !== answer)).slice(0, 3)
+    return { prompt: 'Anong hayop ito?', spoken: 'Anong hayop ito?', display, answer, options: shuffled([answer, ...wrong]) }
+  })
+}
+
+function animalSpeech(level, round) {
+  let wrong = 'Mali, subukan muli.'
+  if (level === 'hard' || (level === 'medium' && round > 1)) wrong = 'Mali.'
+  if (level === 'extreme') wrong = 'Mali!'
+  const extremeDone = ['Great job! Extreme Round 1 complete!', 'Extreme — Round 2 complete!', 'Great job! Extreme — Round 3 complete!']
+  return { wrong, done: { hard: 'Panalo ka! 🎉', extreme: extremeDone[round - 1] }[level] ?? '' }
+}
+
+function makeLessonQuestions(game, level, round) {
+  const rows = lessonRows[game][level][round - 1]
+  const pool = lessonPools[game][level][round - 1]
+  const names = pool.length ? pool : [...new Set(rows.map(row => row[1]))]
+  return rows.map(([shown, answer, ...fixed]) => {
+    const wrong = fixed.length ? fixed : shuffled(names.filter(name => name !== answer)).slice(0, 3)
+    const prompt = game === 'daysmonths' ? shown : lessonPrompt(game, level, round)
+    // Easy Fruits reads the fruit aloud so the child can match it to a name.
+    const spoken = game === 'fruitsveg' && level === 'easy' ? `Alin dito ang ${answer}?` : prompt
+    return { prompt, spoken, display: game === 'daysmonths' ? '' : shown, answer, options: shuffled([answer, ...wrong]) }
+  })
+}
+
+// How a game spends a mistake. Opposites, Numbers and Weather keep their own handling below.
+function missRules(game, level, round) {
+  if (game === 'animals') {
+    const { seconds, mistakeLimit } = animalRules[level]
+    return { seconds, allowed: mistakeLimit, failAt: mistakeLimit, retry: false, timeout: "Time's up!", failed: 'Talo ka.', ...animalSpeech(level, round) }
+  }
+  const rules = lessonRules[game]?.[level]
+  if (!rules) return null
+  const silent = game === 'fruitsveg' && level === 'easy'
+  return { ...rules, wrong: silent ? '' : null, done: lessonDone[game][level][round - 1] }
+}
+
 export function createQuizRound({ game, level, round }) {
   let questions
   if (game === 'opposites') {
@@ -87,21 +138,27 @@ export function createQuizRound({ game, level, round }) {
     }))
   } else if (game === 'numbers') {
     questions = makeNumberQuestions(level, round)
-  } else {
+  } else if (game === 'animals') {
+    questions = makeAnimalQuestions(level, round)
+  } else if (game === 'weather') {
     questions = makeWeatherQuestions(level, round)
+  } else {
+    questions = makeLessonQuestions(game, level, round)
   }
+  const rules = missRules(game, level, round)
+  const seconds = rules ? rules.seconds : secondsByLevel[level]
 
   return {
     game,
-    secondsPerItem: secondsByLevel[level],
-    seconds: secondsByLevel[level],
-    // Numbers draws ten distinct amounts from the whole level range.
-    questions: shuffled(questions).slice(0, 10),
-    praise: {
-      opposites: oppositePraise[level][round - 1],
-      numbers: numberSpeech[level][round - 1][1],
-      weather: 'Tama!',
-    }[game],
+    secondsPerItem: seconds,
+    seconds,
+    mistakeLimit: rules ? rules.allowed : quizMistakeLimit,
+    rules,
+    // Rounds with rules keep their order. Numbers draws ten distinct amounts from the whole level range.
+    questions: rules ? questions : shuffled(questions).slice(0, 10),
+    praise: game === 'opposites' ? oppositePraise[level][round - 1]
+      : game === 'numbers' ? numberSpeech[level][round - 1][1]
+        : 'Tama!',
     index: 0,
     score: 0,
     mistakes: 0,
@@ -111,12 +168,19 @@ export function createQuizRound({ game, level, round }) {
   }
 }
 
+function spendMistake(state, feedback) {
+  const mistakes = state.mistakes + 1
+  if (mistakes >= state.rules.failAt) return { ...state, mistakes, phase: 'failed', feedback: state.rules.failed }
+  return { ...state, mistakes, phase: 'feedback', feedback }
+}
+
 export function updateQuizRound(state, action) {
   if (state.phase === 'feedback' && action.type === 'next') {
-    if (state.index + 1 === state.questions.length) return { ...state, phase: 'complete' }
+    const repeats = state.rules?.retry && !state.correct
+    if (!repeats && state.index + 1 === state.questions.length) return { ...state, phase: 'complete' }
     return {
       ...state,
-      index: state.index + 1,
+      index: repeats ? state.index : state.index + 1,
       seconds: state.secondsPerItem,
       phase: 'question',
       feedback: '',
@@ -126,7 +190,9 @@ export function updateQuizRound(state, action) {
   if (state.phase !== 'question' || state.index !== action.index) return state
 
   if (action.type === 'tick') {
+    if (state.seconds === null) return state
     const seconds = state.seconds - 1
+    if (seconds === 0 && state.rules) return spendMistake({ ...state, seconds }, state.rules.timeout)
     if (seconds === 0) return { ...state, seconds, phase: 'failed', feedback: 'Naubos na ang oras.' }
     return { ...state, seconds }
   }
@@ -135,6 +201,8 @@ export function updateQuizRound(state, action) {
   if (action.option === state.questions[state.index].answer) {
     return { ...state, score: state.score + 1, phase: 'feedback', feedback: 'Tama!', correct: true }
   }
+
+  if (state.rules) return spendMistake(state, 'Mali!')
 
   const mistakes = state.mistakes + 1
   if (mistakes === quizMistakeLimit) {

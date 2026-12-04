@@ -13,6 +13,7 @@ from core.auth import (
     AuthenticationRejected,
     validate_csrf_token,
 )
+from core.login_attempts import LOCKED_MESSAGE, LoginAttemptsUnavailable
 from .store import (
     SettingRegistration,
     SettingsStore,
@@ -187,6 +188,37 @@ AUDIT_RETENTION_SETTING = SettingRegistration(
 )
 
 
+SECURITY_POLICY_KEY = "security.session_policy"
+# Settings whose list summary does not depend on the stored values.
+_FIXED_SUMMARIES = {
+    SECURITY_POLICY_KEY: "Security policy updated.",
+    "operations.maintenance_window": "Maintenance window updated.",
+    "operations.privacy_notice": "Privacy Notice updated.",
+}
+_SETTING_LABELS = {
+    AUDIT_RETENTION_SETTING.key: "Audit event retention",
+    SECURITY_POLICY_KEY: "Session and sign-in policy",
+    "operations.maintenance_window": "Maintenance mode",
+    "operations.privacy_notice": "Privacy Notice",
+}
+
+
+def _retention_summary(after_value):
+    if not isinstance(after_value, dict):
+        raise SettingsAuditUnavailable(
+            "Settings audit storage returned an invalid event."
+        )
+    pending_days = after_value.get("pending_days")
+    if type(pending_days) is int:
+        return f"Audit event retention will change to {pending_days} days."
+    active_days = after_value.get("active_days")
+    if type(active_days) is not int:
+        raise SettingsAuditUnavailable(
+            "Settings audit storage returned an invalid event."
+        )
+    return f"Audit event retention changed to {active_days} days."
+
+
 class SettingsAuditStore:
     def __init__(self, settings, client_factory=None):
         self._settings = settings
@@ -253,23 +285,9 @@ class SettingsAuditStore:
         )
         events = []
         for row in rows:
-            after_value = row.get("after_value")
-            if not isinstance(after_value, dict):
-                raise SettingsAuditUnavailable(
-                    "Settings audit storage returned an invalid event."
-                )
-            pending_days = after_value.get("pending_days")
-            if type(pending_days) is int:
-                summary = (
-                    f"Audit event retention will change to {pending_days} days."
-                )
-            else:
-                active_days = after_value.get("active_days")
-                if type(active_days) is not int:
-                    raise SettingsAuditUnavailable(
-                        "Settings audit storage returned an invalid event."
-                    )
-                summary = f"Audit event retention changed to {active_days} days."
+            summary = _FIXED_SUMMARIES.get(row.get("setting_key"))
+            if summary is None:
+                summary = _retention_summary(row.get("after_value"))
             events.append({
                 "id": str(row["id"]),
                 "source": "settings",
@@ -298,10 +316,14 @@ class SettingsAuditStore:
             raise SettingsAuditUnavailable(
                 "Settings audit storage returned invalid details."
             )
-        return {
-            **details,
-            "setting_label": "Audit event retention",
-        }
+        label = _SETTING_LABELS.get(
+            details.get("setting_key", AUDIT_RETENTION_SETTING.key)
+        )
+        if label is None:
+            raise SettingsAuditUnavailable(
+                "Settings audit storage returned invalid details."
+            )
+        return {**details, "setting_label": label}
 
     def apply(
         self,
@@ -345,6 +367,11 @@ def is_settings_audit_api_path(path):
     return (
         path == "/api/superadmin/settings/audit-retention"
         or path == "/api/superadmin/settings/audit-retention/preview"
+        or path == "/api/superadmin/settings/security"
+        or path == "/api/superadmin/settings/maintenance"
+        or path == "/api/superadmin/settings/maintenance/cancel"
+        or path == "/api/superadmin/settings/privacy-notice"
+        or path.startswith("/api/superadmin/settings/privacy-notice/")
         or path == "/api/superadmin/activity"
         or path.startswith("/api/superadmin/activity/")
     )
@@ -379,8 +406,10 @@ def _parse_revision(value):
     )
 
 
-def _request_form(required_fields, optional_fields=frozenset()):
-    request.max_content_length = MAX_FORM_BODY_BYTES
+def _request_form(
+    required_fields, optional_fields=frozenset(), max_bytes=MAX_FORM_BODY_BYTES
+):
+    request.max_content_length = max_bytes
     if request.args or request.mimetype != "application/x-www-form-urlencoded":
         log_settings_audit_security_attempt("invalid_input")
         return None, _response(
@@ -505,23 +534,42 @@ def _reauthenticate_and_sign_out(provider, actor_id, password):
             error="Password confirmation is unavailable.",
             status=503,
         )
+    attempts = current_app.extensions["icare_login_attempts"]
+    policy = current_app.extensions["icare_security_policy"].current()
+    locked_response = False, _response(error=LOCKED_MESSAGE, status=429)
     try:
-        result = provider.authenticate_credentials(
-            current_user.username,
-            password,
-        )
-    except AuthenticationRejected:
-        log_settings_audit_security_attempt("reauthentication_failed")
-        return False, _response(
-            error="Password confirmation failed.",
-            status=403,
-        )
+        if attempts.is_locked(current_user.username):
+            log_settings_audit_security_attempt("reauthentication_failed")
+            return locked_response
+        try:
+            result = provider.authenticate_credentials(
+                current_user.username,
+                password,
+            )
+        except AuthenticationRejected:
+            log_settings_audit_security_attempt("reauthentication_failed")
+            if attempts.record_failure(
+                current_user.username,
+                policy.max_failed_attempts,
+                policy.lockout_minutes * 60,
+            ):
+                return locked_response
+            return False, _response(
+                error="Password confirmation failed.",
+                status=403,
+            )
     except Exception:
         log_settings_audit_security_attempt("reauthentication_failed")
         return False, _response(
             error="Password confirmation is unavailable.",
             status=503,
         )
+
+    try:
+        attempts.clear(current_user.username)
+    except LoginAttemptsUnavailable:
+        # The password was right; a stale failure count must not block this.
+        current_app.logger.warning("Could not clear failed sign-in attempts")
 
     actor_matches = result.user.id == actor_id
     try:

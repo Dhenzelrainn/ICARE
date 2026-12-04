@@ -1,8 +1,11 @@
+import json
 from pathlib import Path
+import re
 import tempfile
 import unittest
+from unittest.mock import patch
 
-from app import app as flask_app
+from app import _react_page_response, app as flask_app
 
 
 class ReactAssetRouteTests(unittest.TestCase):
@@ -49,6 +52,24 @@ class ReactAssetRouteTests(unittest.TestCase):
             with self.subTest(path=path):
                 response = self.client.get(path)
                 self.assertEqual(response.status_code, 404)
+
+    def test_production_page_hands_escaped_page_data_to_react(self):
+        (self.dist_dir / "index.html").write_text(
+            "<html><head><title>x</title></head><body><div></div></body></html>",
+            encoding="utf-8",
+        )
+        data = {"page": "teacher-students", "name": "</script><b>"}
+        with patch.dict(flask_app.config, {"APP_ENV": "production"}):
+            with flask_app.test_request_context("/teacher/students"):
+                document, status, _ = _react_page_response("T", page_data=data)
+
+        self.assertEqual(status, 200)
+        self.assertNotIn("</script><b>", document)
+        payload = re.search(
+            r'<script id="icare-preview-data" type="application/json">(.*?)</script></body>',
+            document,
+        )
+        self.assertEqual(json.loads(payload[1]), data)
 
 
 if __name__ == "__main__":

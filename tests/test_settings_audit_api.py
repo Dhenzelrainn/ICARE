@@ -4,6 +4,8 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from app import app
+from core.login_attempts import LOCKED_MESSAGE, LoginAttempts
+from core.session_policy import SecurityPolicyCache
 from core.auth import (
     CSRF_SESSION_KEY,
     AuthenticationRejected,
@@ -118,6 +120,12 @@ class SettingsAuditApiTests(unittest.TestCase):
     def setUp(self):
         self.provider = FakeIdentityProvider()
         self.store = FakeSettingsAuditStore(self.provider)
+        attempts = patch.dict(app.extensions, {
+            "icare_login_attempts": LoginAttempts(),
+            "icare_security_policy": SecurityPolicyCache(None),
+        })
+        attempts.start()
+        self.addCleanup(attempts.stop)
         extensions = patch.dict(app.extensions, {
             "icare_auth_provider": self.provider,
             "icare_settings_audit_store": self.store,
@@ -313,6 +321,34 @@ class SettingsAuditApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 403)
         self.assertEqual(self.store.calls, [])
         self.assertIn("code=reauthentication_failed", logs.output[0])
+
+    def test_wrong_confirmation_passwords_lock_and_stop_the_provider(self):
+        client = self.client_for()
+        data = {
+            "retention_days": "400",
+            "password": "wrong-password",
+            "expected_revision": "0",
+            "mutation_id": MUTATION_ID,
+            "csrf_token": CSRF_TOKEN,
+        }
+
+        statuses = [
+            client.post(
+                "/api/superadmin/settings/audit-retention", data=data
+            ).status_code
+            for _ in range(5)
+        ]
+        calls = len(self.provider.calls)
+        locked = client.post(
+            "/api/superadmin/settings/audit-retention",
+            data={**data, "password": "correct-password"},
+        )
+
+        self.assertEqual(statuses, [403, 403, 403, 403, 429])
+        self.assertEqual(locked.status_code, 429)
+        self.assertEqual(locked.get_json(), {"error": LOCKED_MESSAGE})
+        self.assertEqual(len(self.provider.calls), calls)
+        self.assertEqual(self.store.calls, [])
 
     def test_temporary_session_signout_failure_prevents_mutation(self):
         client = self.client_for()

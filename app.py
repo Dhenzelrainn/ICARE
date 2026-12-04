@@ -1,7 +1,8 @@
-from flask import Flask, render_template, request, redirect, url_for, session, flash, get_flashed_messages, jsonify, current_app, send_from_directory
+from flask import Flask, render_template, request, redirect, url_for, session, flash, get_flashed_messages, jsonify, current_app, send_from_directory, make_response
 from markupsafe import escape
+from jinja2.utils import htmlsafe_json_dumps
 from werkzeug.security import generate_password_hash, check_password_hash
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from flask import Blueprint
 teacher_bp = Blueprint('teacher', __name__)
 from flask_login import login_required, current_user
@@ -10,6 +11,7 @@ import os, json, re, tempfile
 from dotenv import load_dotenv
 from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
 from werkzeug.utils import secure_filename
+from werkzeug.exceptions import BadRequest
 import calendar
 from flask import g
 from uuid import UUID
@@ -21,11 +23,26 @@ from flask_session import Session as ServerSideSession
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from core.app_config import RuntimeSettings
+from core.session_guard import discard_ended_sessions
+from core.maintenance_mode import MaintenanceCache, format_manila
+from core.login_attempts import (
+    LOCKED_MESSAGE,
+    LoginAttempts,
+    LoginAttemptsUnavailable,
+)
+from core.session_policy import (
+    BACKGROUND_ENDPOINTS,
+    SecurityPolicyCache,
+    expiry_reason,
+)
 from core.auth import (
+    is_api_rule,
+    maintenance_applies,
     DATABASE_UNAVAILABLE_BODY,
     ROLE_HOME_ENDPOINTS,
     AuthenticationExpired,
     AuthenticationRejected,
+    AuthenticationUnavailable,
     IcareUser,
     SupabaseAuthProvider,
     authorize_request,
@@ -49,6 +66,18 @@ from roles.superadmin.notifications import (
     SuperAdminNotificationsStore,
     register_superadmin_notifications_routes,
 )
+from roles.superadmin.settings.security import (
+    SecurityPolicyStore,
+    register_superadmin_security_settings_routes,
+)
+from roles.superadmin.settings.maintenance import (
+    MaintenanceStore,
+    register_superadmin_maintenance_settings_routes,
+)
+from roles.superadmin.settings.privacy_notice import (
+    register_privacy_notice_routes,
+)
+from roles.superadmin.settings.privacy_notice_store import PrivacyNoticeStore
 from roles.superadmin.settings.audit_retention import (
     SettingsAuditStore,
     is_settings_audit_api_path,
@@ -109,6 +138,7 @@ if _runtime_settings.redis_url:
         SuperAdminMessageEventBroker(app.config["SESSION_REDIS"])
     )
 ServerSideSession(app)
+discard_ended_sessions(app.session_interface)
 
 limiter = Limiter(
     get_remote_address,
@@ -116,6 +146,12 @@ limiter = Limiter(
     storage_uri=_runtime_settings.redis_url or "memory://",
     default_limits=[],
 )
+
+app.extensions["icare_login_attempts"] = LoginAttempts(
+    app.config.get("SESSION_REDIS")
+)
+app.extensions["icare_security_policy"] = SecurityPolicyCache(None)
+app.extensions["icare_maintenance"] = MaintenanceCache(None)
 
 _auth_provider = None
 if _runtime_settings.supabase_configured:
@@ -135,6 +171,21 @@ if _runtime_settings.supabase_configured:
     )
     app.extensions["icare_superadmin_notifications_store"] = (
         SuperAdminNotificationsStore(_runtime_settings)
+    )
+    app.extensions["icare_security_policy_store"] = SecurityPolicyStore(
+        _runtime_settings
+    )
+    app.extensions["icare_security_policy"] = SecurityPolicyCache(
+        app.extensions["icare_security_policy_store"].read_for_enforcement
+    )
+    app.extensions["icare_privacy_notice_store"] = PrivacyNoticeStore(
+        _runtime_settings
+    )
+    app.extensions["icare_maintenance_store"] = MaintenanceStore(
+        _runtime_settings
+    )
+    app.extensions["icare_maintenance"] = MaintenanceCache(
+        app.extensions["icare_maintenance_store"].read_for_enforcement
     )
     app.extensions["icare_help_feedback_store"] = HelpFeedbackStore(
         _runtime_settings
@@ -160,26 +211,11 @@ TEACHER_STUDENT_COLUMNS = "id,first_name,last_name,created_at"
 STUDENT_DASHBOARD_COLUMNS = "first_name,last_name"
 
 
-def _admin_shell_context():
-    username = current_user.username
-    return {
-        "admin": {
-            "first_name": username,
-            "surname": "",
-            "username": username,
-        },
-        "details": {"profile_image": None},
-    }
-
-
-def _admin_read_unavailable(message, status=503):
-    return (
-        render_template(
-            "ADMIN/admin_read_unavailable.html",
-            unavailable_message=message,
-            **_admin_shell_context(),
-        ),
-        status,
+def _admin_read_unavailable(status=503):
+    return _react_page_response(
+        "Page unavailable | Admin | iCare",
+        body_class="admin-portal role-shell",
+        status=status,
     )
 
 
@@ -540,39 +576,15 @@ def _teacher_student_record(client, student_id):
     return record
 
 
-def _teacher_shell_context():
-    username = current_user.username
-    return {
-        "teacher": {
-            "first_name": username,
-            "middle_name": "",
-            "surname": "",
-            "username": username,
-            "position": "Teacher",
-            "profile_image": None,
-        },
-    }
-
-
 def _teacher_read_unavailable(message, status=503):
-    if current_app.config.get("APP_ENV") == "development":
-        return _react_page_response(
-            "Page unavailable | Teacher | iCare Daycare",
-            preview_data={
-                "page": "teacher-unavailable",
-                "message": message,
-            },
-            body_class="teacher-portal role-shell",
-            status=status,
-        )
-
-    return (
-        render_template(
-            "TEACHER/teacher_read_unavailable.html",
-            unavailable_message=message,
-            **_teacher_shell_context(),
-        ),
-        status,
+    return _react_page_response(
+        "Page unavailable | Teacher | iCare Daycare",
+        page_data={
+            "page": "teacher-unavailable",
+            "message": message,
+        },
+        body_class="teacher-portal role-shell",
+        status=status,
     )
 
 
@@ -730,6 +742,30 @@ def inject_csrf_token():
 
 
 @app.before_request
+def enforce_session_limits():
+    # Registered first, so an ended session never reaches the auth provider.
+    if request.endpoint in {"static", "login", "logout"}:
+        return
+    user_id = session.get("_user_id")
+    if not user_id:
+        return
+    now = time.time()
+    policy = current_app.extensions["icare_security_policy"].current()
+    reason = expiry_reason(session, policy, now)
+    if reason:
+        _record_rejected_activity_session(
+            session.get("activity_session_id"), user_id, reason
+        )
+        session.clear()
+        return
+    session.setdefault("login_at", now)
+    if request.endpoint in BACKGROUND_ENDPOINTS:
+        session.setdefault("last_active_at", now)
+    else:
+        session["last_active_at"] = now
+
+
+@app.before_request
 def refresh_authenticated_identity():
     if request.endpoint in {"static", "login", "logout"}:
         return
@@ -749,6 +785,34 @@ def enforce_route_authorization():
         )
         if status in {401, 403}:
             log_settings_audit_security_attempt("unauthorized")
+    return response
+
+
+# Registered after authorization, so its 401, 403, and redirects are unchanged.
+@app.before_request
+def enforce_maintenance():
+    rule = request.url_rule.rule if request.url_rule else request.path
+    window = current_app.extensions["icare_maintenance"].current()
+    if window.state(datetime.now(timezone.utc)) != "active":
+        return None
+    if not maintenance_applies(request.endpoint, rule):
+        return None
+    ends_at = format_manila(window.ends_at)
+    if is_api_rule(rule):
+        response = jsonify(error=f"ICARE is under maintenance until {ends_at}.")
+        response.status_code = 503
+    else:
+        response = make_response(_react_page_response(
+            "Maintenance | iCare Daycare",
+            page_data={
+                "page": "maintenance",
+                "endsAt": ends_at,
+                "signedIn": current_user.is_authenticated,
+            },
+            body_class="maintenance-page",
+            status=503,
+        ))
+    response.headers["Cache-Control"] = "no-store"
     return response
 
 
@@ -854,6 +918,7 @@ def _establish_authenticated_session(result):
     session["username"] = result.user.username
     session["role"] = result.user.role
     session["daycare_id"] = result.user.daycare_id
+    session["login_at"] = session["last_active_at"] = time.time()
     issue_csrf_token()
 
 
@@ -865,12 +930,21 @@ def login():
         return _database_unavailable()
 
     if request.method == "GET":
-        return _react_page_response(
-            "iCare Daycare | Login",
-            login_messages=get_flashed_messages(with_categories=True),
+        messages = get_flashed_messages(with_categories=True)
+        if request.args.get("expired") == "1":
+            messages.append(("error", "This page expired. Please sign in again."))
+        response = make_response(
+            _react_page_response("iCare Daycare | Login", login_messages=messages)
         )
+        # A cached copy would submit a CSRF token the session no longer holds.
+        response.headers["Cache-Control"] = "no-store"
+        return response
 
-    validate_csrf_token()
+    try:
+        validate_csrf_token()
+    except BadRequest:
+        # Nothing is written to the session, so a forged post cannot replace it.
+        return redirect(url_for("login", expired=1), code=303)
     provider = current_app.extensions.get("icare_auth_provider")
     if provider is None:
         return _database_unavailable()
@@ -881,11 +955,33 @@ def login():
         flash("Invalid username or password.", "error")
         return redirect(url_for("login"), code=303)
 
+    attempts = current_app.extensions["icare_login_attempts"]
+    policy = current_app.extensions["icare_security_policy"].current()
     try:
-        result = provider.authenticate_credentials(username, password)
-    except AuthenticationRejected:
-        flash("Invalid username or password.", "error")
-        return redirect(url_for("login"), code=303)
+        if attempts.is_locked(username):
+            flash(LOCKED_MESSAGE, "error")
+            return redirect(url_for("login"), code=303)
+        try:
+            result = provider.authenticate_credentials(username, password)
+        except AuthenticationRejected:
+            locked = attempts.record_failure(
+                username,
+                policy.max_failed_attempts,
+                policy.lockout_minutes * 60,
+            )
+            flash(
+                LOCKED_MESSAGE if locked else "Invalid username or password.",
+                "error",
+            )
+            return redirect(url_for("login"), code=303)
+        try:
+            attempts.clear(username)
+        except LoginAttemptsUnavailable:
+            provider.sign_out(result.tokens.access_token, result.tokens.refresh_token)
+            raise
+    except (AuthenticationUnavailable, LoginAttemptsUnavailable):
+        current_app.logger.warning("Sign-in could not be checked")
+        return _database_unavailable()
 
     store = current_app.extensions.get("icare_activity_store")
     activity_session = None
@@ -942,6 +1038,8 @@ def logout():
         except ActivityUnavailable:
             current_app.logger.warning("Could not record a portal logout")
 
+    # A new id retires the old one, so requests still running cannot revive it.
+    current_app.session_interface.regenerate(session)
     logout_user()
     session.clear()
     if provider and access_token and refresh_token:
@@ -978,48 +1076,32 @@ def Dashboard():
         ):
             raise ValueError("Incomplete student profile")
     except Exception:
-        if current_app.config.get("APP_ENV") == "development":
-            return _react_page_response(
-                "Student Dashboard | iCare Daycare",
-                preview_data={
-                    "page": "student-dashboard",
-                    "readState": "error",
-                    "student": None,
-                },
-                body_class="student-portal role-shell",
-                status=503,
-            )
-        return (
-            render_template(
-                "Dashboard.html",
-                student=None,
-                student_read_state="error",
-            ),
-            503,
-        )
-
-    if current_app.config.get("APP_ENV") == "development":
         return _react_page_response(
             "Student Dashboard | iCare Daycare",
-            preview_data={
+            page_data={
                 "page": "student-dashboard",
-                "readState": "ready" if student else "empty",
-                "student": (
-                    {
-                        "first_name": student["first_name"],
-                        "last_name": student["last_name"],
-                    }
-                    if student
-                    else None
-                ),
+                "readState": "error",
+                "student": None,
             },
             body_class="student-portal role-shell",
+            status=503,
         )
 
-    return render_template(
-        "Dashboard.html",
-        student=student,
-        student_read_state="ready" if student else "empty",
+    return _react_page_response(
+        "Student Dashboard | iCare Daycare",
+        page_data={
+            "page": "student-dashboard",
+            "readState": "ready" if student else "empty",
+            "student": (
+                {
+                    "first_name": student["first_name"],
+                    "last_name": student["last_name"],
+                }
+                if student
+                else None
+            ),
+        },
+        body_class="student-portal role-shell",
     )
 
 
@@ -1316,7 +1398,7 @@ def inject_admin_sidebar_data():
 
 @app.route('/admin_base')
 def admin_base():
-    return render_template('ADMIN/admin_base.html')
+    return _admin_read_unavailable()
 
 @app.route('/admin_students_accounts')
 def admin_students_accounts():
@@ -1340,9 +1422,7 @@ def archive_student(id):
 
 @app.route('/admin/archived_students')
 def admin_archived_students():
-    return _admin_read_unavailable(
-        "Student archive status is not modeled in the approved schema."
-    )
+    return _admin_read_unavailable()
 
 @app.route('/admin/restore_student/<int:id>', methods=['POST'])
 def restore_student(id):
@@ -1437,9 +1517,7 @@ def admin_students_api():
 
 @app.route('/admin_graduated_students')
 def admin_graduated_students():
-    return _admin_read_unavailable(
-        "Graduation status is not modeled in the approved schema."
-    )
+    return _admin_read_unavailable()
 
 
 
@@ -1494,7 +1572,7 @@ def admin_reports():
 
 @app.route('/add_teacher_admin')
 def add_teacher_admin():
-    return render_template('ADMIN/add_teacher_admin.html')
+    return _admin_read_unavailable()
 
 @app.route('/api/barangays')
 def get_barangays():
@@ -1676,23 +1754,14 @@ def teacherdashboard():
             "Teacher dashboard roster data is unavailable right now."
         )
 
-    if current_app.config.get("APP_ENV") == "development":
-        return _react_page_response(
-            "Teacher Dashboard | iCare Daycare",
-            preview_data={
-                "page": "teacher-dashboard",
-                "state": "ready",
-                "totalStudents": len(students),
-            },
-            body_class="teacher-portal role-shell",
-        )
-
-    return render_template(
-        "TEACHER/teacherdashboard.html",
-        total_students=len(students),
-        total_reports=None,
-        top_scores_by_game=[],
-        **_teacher_shell_context(),
+    return _react_page_response(
+        "Teacher Dashboard | iCare Daycare",
+        page_data={
+            "page": "teacher-dashboard",
+            "state": "ready",
+            "totalStudents": len(students),
+        },
+        body_class="teacher-portal role-shell",
     )
 
 
@@ -1734,40 +1803,31 @@ def teacher_attendance_calendar():
 
     month_name = datetime(current_year, current_month, 1).strftime("%B")
 
-    if current_app.config.get("APP_ENV") == "development":
-        weeks = [
-            [
-                (
-                    {
-                        "day": day,
-                        "date": date(current_year, current_month, day).isoformat(),
-                    }
-                    if day
-                    else None
-                )
-                for day in week
-            ]
-            for week in cal.monthdayscalendar(current_year, current_month)
+    weeks = [
+        [
+            (
+                {
+                    "day": day,
+                    "date": date(current_year, current_month, day).isoformat(),
+                }
+                if day
+                else None
+            )
+            for day in week
         ]
-        return _react_page_response(
-            "Attendance Calendar | iCare Daycare",
-            preview_data={
-                "page": "teacher-attendance-calendar",
-                "state": "ready",
-                "month": current_month,
-                "monthName": month_name,
-                "year": current_year,
-                "weeks": weeks,
-            },
-            body_class="teacher-portal role-shell",
-        )
-
-    return render_template(
-        "TEACHER/teacher_attendance_calendar.html",
-        days=days,
-        month=month_name,
-        current_month=current_month,
-        year=current_year
+        for week in cal.monthdayscalendar(current_year, current_month)
+    ]
+    return _react_page_response(
+        "Attendance Calendar | iCare Daycare",
+        page_data={
+            "page": "teacher-attendance-calendar",
+            "state": "ready",
+            "month": current_month,
+            "monthName": month_name,
+            "year": current_year,
+            "weeks": weeks,
+        },
+        body_class="teacher-portal role-shell",
     )
 
 @app.route('/teacher/attendance/<string:selected_date>', methods=['GET', 'POST'])
@@ -1811,43 +1871,34 @@ def teacher_attendance_date(selected_date):
 
     saved_attendance, students = result
 
-    if current_app.config.get("APP_ENV") == "development":
-        return _react_page_response(
-            "Attendance Record | iCare Daycare",
-            preview_data={
-                "page": "teacher-attendance-date",
-                "state": "ready",
-                "date": parsed_date.isoformat(),
-                "students": [
-                    {
-                        "id": student["id"],
-                        "first_name": student["first_name"],
-                        "last_name": student["last_name"],
-                        "attendance_status": student["attendance_status"],
-                    }
-                    for student in students
-                ],
-                "savedAttendance": [
-                    {
-                        "status": record["status"],
-                        "recorded_at": record["recorded_at"],
-                        "student": {
-                            "first_name": record["student"]["first_name"],
-                            "last_name": record["student"]["last_name"],
-                        },
-                    }
-                    for record in saved_attendance
-                ],
-            },
-            body_class="teacher-portal role-shell",
-        )
-
-    return render_template(
-        "TEACHER/teacher_attendance_date.html",
-        date=parsed_date,
-        students=students,
-        saved_attendance=saved_attendance,
-        **_teacher_shell_context(),
+    return _react_page_response(
+        "Attendance Record | iCare Daycare",
+        page_data={
+            "page": "teacher-attendance-date",
+            "state": "ready",
+            "date": parsed_date.isoformat(),
+            "students": [
+                {
+                    "id": student["id"],
+                    "first_name": student["first_name"],
+                    "last_name": student["last_name"],
+                    "attendance_status": student["attendance_status"],
+                }
+                for student in students
+            ],
+            "savedAttendance": [
+                {
+                    "status": record["status"],
+                    "recorded_at": record["recorded_at"],
+                    "student": {
+                        "first_name": record["student"]["first_name"],
+                        "last_name": record["student"]["last_name"],
+                    },
+                }
+                for record in saved_attendance
+            ],
+        },
+        body_class="teacher-portal role-shell",
     )
 
 
@@ -1888,32 +1939,22 @@ def teacher_Students():
             in f"{student['first_name']} {student['last_name']}".casefold()
         ]
 
-    if current_app.config.get("APP_ENV") == "development":
-        return _react_page_response(
-            "Assigned Students | iCare Daycare",
-            preview_data={
-                "page": "teacher-students",
-                "state": "ready",
-                "students": [
-                    {
-                        "id": student["id"],
-                        "first_name": student["first_name"],
-                        "last_name": student["last_name"],
-                        "created_at": student["created_at"],
-                    }
-                    for student in students
-                ],
-            },
-            body_class="teacher-portal role-shell",
-        )
-
-    return render_template(
-        "TEACHER/teacher_Students.html",
-        active_students=students,
-        graduated_students=[],
-        selected_section="",
-        search_query=search_query,
-        **_teacher_shell_context(),
+    return _react_page_response(
+        "Assigned Students | iCare Daycare",
+        page_data={
+            "page": "teacher-students",
+            "state": "ready",
+            "students": [
+                {
+                    "id": student["id"],
+                    "first_name": student["first_name"],
+                    "last_name": student["last_name"],
+                    "created_at": student["created_at"],
+                }
+                for student in students
+            ],
+        },
+        body_class="teacher-portal role-shell",
     )
 
 
@@ -1946,21 +1987,14 @@ def teacher_view_student(id):
             status=404,
         )
 
-    if current_app.config.get("APP_ENV") == "development":
-        return _react_page_response(
-            "Student Details | iCare Daycare",
-            preview_data={
-                "page": "teacher-student-detail",
-                "state": "ready",
-                "student": record,
-            },
-            body_class="teacher-portal role-shell",
-        )
-
-    return render_template(
-        "TEACHER/teacher_view_student.html",
-        enroll=record,
-        **_teacher_shell_context(),
+    return _react_page_response(
+        "Student Details | iCare Daycare",
+        page_data={
+            "page": "teacher-student-detail",
+            "state": "ready",
+            "student": record,
+        },
+        body_class="teacher-portal role-shell",
     )
 
 
@@ -1989,11 +2023,26 @@ def teacher_Reports():
 # -------------------------------
 # SUPERADMIN ROUTES
 # -------------------------------
+def _append_json_script(document, element_id, value):
+    """Add escaped JSON data before </body>, or return None without one."""
+    payload = htmlsafe_json_dumps(value, dumps=current_app.json.dumps)
+    script = f'<script id="{element_id}" type="application/json">{payload}</script>'
+    document, count = re.subn(
+        r"</body>",
+        lambda _: f"{script}</body>",
+        document,
+        count=1,
+        flags=re.IGNORECASE,
+    )
+    return document if count == 1 else None
+
+
 def _react_page_response(
     title,
     preview_data=None,
     login_messages=None,
     *,
+    page_data=None,
     body_class="superadmin-portal role-shell",
     status=200,
 ):
@@ -2066,30 +2115,17 @@ def _react_page_response(
                 count=1,
                 flags=re.IGNORECASE,
             )
-            safe_messages = json.dumps(login_messages, ensure_ascii=False)
-            for character, escaped_character in (
-                ("&", r"\u0026"),
-                ("<", r"\u003c"),
-                (">", r"\u003e"),
-                ("\u2028", r"\u2028"),
-                ("\u2029", r"\u2029"),
-            ):
-                safe_messages = safe_messages.replace(
-                    character,
-                    escaped_character,
-                )
-            login_data = (
-                '<script id="icare-login-messages" type="application/json">'
-                f"{safe_messages}</script>"
+            document = _append_json_script(
+                document, "icare-login-messages", login_messages
             )
-            document, body_close_count = re.subn(
-                r"</body>",
-                lambda _: f"{login_data}</body>",
-                document,
-                count=1,
-                flags=re.IGNORECASE,
+            if document is None:
+                return "Frontend application is unavailable.", 503
+        # preview_data holds fixtures and never reaches a production document.
+        if page_data is not None:
+            document = _append_json_script(
+                document, "icare-preview-data", page_data
             )
-            if body_close_count != 1:
+            if document is None:
                 return "Frontend application is unavailable.", 503
         return document, status, {"Content-Type": "text/html; charset=utf-8"}
 
@@ -2098,16 +2134,11 @@ def _react_page_response(
         "vite_dev_origin": current_app.config["VITE_DEV_SERVER_ORIGIN"].rstrip("/"),
         "body_class": "login-page" if is_login_page else body_class,
     }
-    if is_login_page:
-        return render_template(
-            "Login.html",
-            **host_context,
-            login_messages=login_messages,
-        )
     host_document = render_template(
         "react_host.html",
         **host_context,
-        preview_data=preview_data,
+        preview_data=preview_data if page_data is None else page_data,
+        login_messages=login_messages,
     )
     if status == 200:
         return host_document
@@ -2121,6 +2152,9 @@ register_help_feedback_routes(app, _react_page_response)
 register_superadmin_message_routes(app, _react_page_response)
 register_settings_audit_routes(app)
 register_superadmin_general_settings_routes(app)
+register_superadmin_security_settings_routes(app)
+register_superadmin_maintenance_settings_routes(app)
+register_privacy_notice_routes(app, _react_page_response)
 register_superadmin_notification_settings_routes(app)
 register_superadmin_notifications_routes(app)
 

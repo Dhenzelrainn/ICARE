@@ -22,7 +22,6 @@ from flask import (
     get_flashed_messages,
     jsonify,
     redirect,
-    render_template,
     request,
     session,
     url_for,
@@ -90,8 +89,6 @@ class FixturePreviewAuthProvider:
         return None
 
 
-admin = SimpleNamespace(first_name="Mia", surname="Santos")
-details = SimpleNamespace(profile_image=None)
 student = SimpleNamespace(
     profile_image=None,
     first_name="Ava",
@@ -249,13 +246,9 @@ def student_dashboard_preview():
 
 
 def admin_dashboard_preview():
-    return render_template(
-        "ADMIN/admin_dashboard.html",
-        admin=admin,
-        details=details,
-        total_teachers=3,
-        total_students=24,
-        total_activities=8,
+    return _react_page_response(
+        "Admin Dashboard | iCare",
+        body_class="admin-portal role-shell",
     )
 
 
@@ -719,12 +712,6 @@ def superadmin_gamified_preview():
     )
 
 
-def admin_activities_preview():
-    return render_template(
-        "ADMIN/admin_activities.html", admin=admin, details=details
-    )
-
-
 def admin_students_api_preview():
     search_query = request.args.get("search", "").strip()
     normalized_query = search_query.casefold()
@@ -764,23 +751,6 @@ def archived_teachers_preview():
     return _react_page_response(
         "Archived Teachers | Admin | iCare",
         preview_data=admin_teacher_preview_data(archived=True),
-    )
-
-
-def add_teacher_preview():
-    return render_template(
-        "ADMIN/add_teacher_admin.html", admin=admin, details=details
-    )
-
-
-def edit_teacher_preview(id):
-    if request.method != "GET":
-        return unavailable_write()
-    return render_template(
-        "ADMIN/edit_teacher.html",
-        admin=admin,
-        details=details,
-        teacher=teacher,
     )
 
 
@@ -927,13 +897,10 @@ def configure_fixture_preview():
             "login": login_preview,
             "Dashboard": student_dashboard_preview,
             "admin_dashboard": admin_dashboard_preview,
-            "admin_activities": admin_activities_preview,
             "admin_students_api": admin_students_api_preview,
             "admin_student_api": admin_student_api_preview,
             "admin_teachers": admin_teachers_preview,
             "admin_archived_teachers": archived_teachers_preview,
-            "add_teacher_admin": add_teacher_preview,
-            "edit_teacher": edit_teacher_preview,
             "view_teacher": view_teacher_preview,
             "get_barangays": barangays_preview,
             "announcements_api": announcements_api_preview,

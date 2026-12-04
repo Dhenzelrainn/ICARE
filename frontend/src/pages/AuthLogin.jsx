@@ -176,6 +176,7 @@ export function AuthLogin({ csrfToken, messages = [] }) {
               <span />
             </div>
           </form>
+          <a className="login-privacy" href="/privacy-notice">Privacy Notice</a>
         </div>
       </section>
     </main>

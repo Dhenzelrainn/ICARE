@@ -1,8 +1,6 @@
 import unittest
 
-from flask import render_template
-
-from app import app as flask_app
+from app import _react_page_response, app as flask_app
 
 
 class AppSecurityTests(unittest.TestCase):
@@ -19,7 +17,8 @@ class AppSecurityTests(unittest.TestCase):
 
     def test_login_template_does_not_render_a_server_secret(self):
         with flask_app.test_request_context("/login"):
-            html = render_template("Login.html")
+            document = _react_page_response("Login", login_messages=[])
+        html = str(document)
 
         self.assertNotIn("SUPABASE_SECRET_KEY", html)
         self.assertNotIn("sb_secret_", html)

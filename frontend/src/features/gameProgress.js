@@ -42,6 +42,29 @@ export function saveGameProgress(key, progress) {
   }
 }
 
+function writeStoredValue(key, value) {
+  try {
+    window.localStorage.setItem(key, value)
+  } catch {
+    // A blocked storage backend must not prevent play.
+  }
+}
+
+const roundKeys = { animals: 'animalProgress', fruitsveg: 'fruitProgress', daysmonths: 'daysProgress' }
+
+// Writes whatever the menus of that game read to unlock the next choice.
+export function saveRoundWin(game, level, round) {
+  if (game === 'bodyparts') {
+    writeStoredValue(`${level}body_r${round}_done`, 'true')
+    const nextLevel = gameDifficulties[gameDifficulties.indexOf(level) + 1]
+    // This record holds one flag per difficulty, not per round.
+    if (round === 3 && nextLevel) saveGameProgress('bodypartsProgress', { ...readSavedRecord('bodypartsProgress'), [nextLevel]: true })
+    return
+  }
+  completeGameRound(roundKeys[game], level, round)
+  if (game === 'daysmonths') writeStoredValue(`${level}days_r${round}_done`, 'true')
+}
+
 export function completeGameRound(key, level, round) {
   const progress = readRoundProgress(key)
   progress[level][`r${round}`] = true

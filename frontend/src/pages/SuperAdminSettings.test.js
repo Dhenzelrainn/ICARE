@@ -112,9 +112,17 @@ test('Settings shows six ordered destinations and labels unavailable categories'
       .map((match) => match[1]),
     destinations,
   )
-  assert.equal((markup.match(/Coming soon/g) ?? []).length, 3)
+  assert.equal((markup.match(/Coming soon/g) ?? []).length, 1)
+  assert.doesNotMatch(
+    markup.match(/<a[^>]*href="#system-operations"[\s\S]*?<\/a>/)[0],
+    /Coming soon/,
+  )
+  assert.doesNotMatch(
+    markup.match(/<a[^>]*href="#security-access"[\s\S]*?<\/a>/)[0],
+    /Coming soon/,
+  )
   assert.equal((settingsNav?.match(/<a\b/g) ?? []).length, 6)
-  assert.equal((settingsNav?.match(/data-status="coming-soon"/g) ?? []).length, 3)
+  assert.equal((settingsNav?.match(/data-status="coming-soon"/g) ?? []).length, 1)
 })
 
 test('Settings renders only the category selected by the URL hash', () => {
@@ -457,7 +465,12 @@ test('General uses aligned description and card columns that stack when content 
   )
   const normalizedStyles = styles.replace(/\s+/g, ' ')
 
-  assert.match(pageSource, /function SettingsSectionLayout\(/)
+  const layoutSource = await readFile(
+    new URL('../components/SettingsSectionLayout.jsx', import.meta.url),
+    'utf8',
+  )
+
+  assert.match(layoutSource, /function SettingsSectionLayout\(/)
   assert.match(pageSource, /className="settings-section-separator"/)
   assert.match(
     normalizedStyles,
@@ -610,4 +623,36 @@ test('Settings primary actions keep ICARE colors over Bootstrap utilities', asyn
     normalizedStyles,
     /\.superadmin-settings-page \[data-slot="button"\]\.audit-retention-primary-action:disabled\s*\{[^}]*border-color:\s*var\(--color-disabled\)\s*!important;[^}]*background-color:\s*var\(--color-disabled\)\s*!important;[^}]*color:\s*var\(--color-disabled-text\)\s*!important;/,
   )
+})
+
+test('secondary buttons keep a navy outline that beats the Bootstrap border', async () => {
+  const { readFile } = await import('node:fs/promises')
+  for (const [file, selector] of [
+    ['./SuperAdminSettings.css', '.audit-retention-secondary-action {'],
+    ['./PublicNotice.css', '.public-notice__button {'],
+  ]) {
+    const css = await readFile(new URL(file, import.meta.url), 'utf8')
+    const rule = css.slice(css.indexOf(selector), css.indexOf('}', css.indexOf(selector)))
+
+    assert.match(rule, /border: 2px solid var\(--color-primary[^;]*!important;/, file)
+    assert.match(rule, /color: var\(--color-primary[^;]*!important;/, file)
+  }
+})
+
+test('secondary buttons fill navy on hover and the settings page shows one notice link', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const css = await readFile(new URL('./SuperAdminSettings.css', import.meta.url), 'utf8')
+  const start = css.indexOf('.audit-retention-secondary-action:hover')
+  const hover = css.slice(start, css.indexOf('}', start))
+
+  assert.match(hover, /background: var\(--color-primary\)/)
+  assert.match(hover, /color: var\(--color-canvas\) !important/)
+  assert.match(css, /:has\(#settings-group-privacy-notice-title\) \.role-page-footer \{\s*display: none;/)
+})
+
+test('System Operations sub-headings are readable', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const css = await readFile(new URL('./SuperAdminSettings.css', import.meta.url), 'utf8')
+
+  assert.match(css, /\.settings-operations h4 \{\s*font-size: 1\.25rem;/)
 })

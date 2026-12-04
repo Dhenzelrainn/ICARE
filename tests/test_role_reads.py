@@ -1,3 +1,5 @@
+from pathlib import Path
+import tempfile
 import json
 import re
 import unittest
@@ -80,6 +82,20 @@ STUDENT_RECORDS = [
         "family_contact": "other-student-private",
     },
 ]
+
+
+def production_get(client, path):
+    """Request a page as production would serve it, with a stand-in build."""
+    with tempfile.TemporaryDirectory() as dist:
+        Path(dist, "index.html").write_text(
+            "<html><head><title>x</title></head>"
+            '<body><div id="root"></div></body></html>',
+            encoding="utf-8",
+        )
+        with patch.dict(
+            flask_app.config, {"APP_ENV": "production", "FRONTEND_DIST_DIR": dist}
+        ):
+            return client.get(path)
 
 
 class FakeStudentQuery:
@@ -859,15 +875,12 @@ class StudentRoleReadTests(unittest.TestCase):
             ],
         )
 
-    def test_production_student_dashboard_keeps_its_jinja_document(self):
-        with patch.dict(flask_app.config, {"APP_ENV": "production"}):
-            response = self.client.get("/Dashboard")
+    def test_production_student_dashboard_hands_its_record_to_react(self):
+        response = production_get(self.client, "/Dashboard")
 
         self.assertEqual(response.status_code, 200)
-        self.assertIn(b'class="student-portal student-dashboard"', response.data)
-        self.assertIn(b"Hi, <strong>Ava</strong>.", response.data)
-        self.assertNotIn(b'<div id="root"></div>', response.data)
-        self.assertNotIn(b'id="icare-preview-data"', response.data)
+        self.assertIn(b'<div id="root"></div>', response.data)
+        self.assertEqual(read_react_page_data(response)["student"]["first_name"], "Ava")
 
     def test_another_student_session_reads_only_its_own_linked_record(self):
         with self.client.session_transaction() as state:
@@ -955,15 +968,12 @@ class TeacherRoleReadTests(unittest.TestCase):
         else:
             flask_app.extensions["icare_auth_provider"] = self.original_provider
 
-    def test_production_teacher_roster_keeps_its_jinja_document(self):
-        with patch.dict(flask_app.config, {"APP_ENV": "production"}):
-            response = self.client.get("/teacher/students")
+    def test_production_teacher_roster_hands_its_students_to_react(self):
+        response = production_get(self.client, "/teacher/students")
 
         self.assertEqual(response.status_code, 200)
-        self.assertIn(b"<h1 class=\"h3 fw-bold mb-4\">Assigned Students</h1>", response.data)
-        self.assertIn(b"Ava Reyes", response.data)
-        self.assertNotIn(b'<div id="root"></div>', response.data)
-        self.assertNotIn(b'id="icare-preview-data"', response.data)
+        self.assertIn(b'<div id="root"></div>', response.data)
+        self.assertEqual(read_react_page_data(response)["students"][0]["first_name"], "Ava")
 
     def test_teacher_roster_reads_only_currently_assigned_students(self):
         response = self.client.get("/teacher/students")

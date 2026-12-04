@@ -137,3 +137,14 @@
     flex-direction: column;
   }
 }
+
+.activity-log-details-dialog .activity-log-dialog-footer button {
+  border-color: var(--color-primary) !important;
+  background-color: var(--color-primary) !important;
+  color: #fff !important;
+}
+
+.activity-log-details-dialog .activity-log-dialog-footer button:hover {
+  border-color: var(--color-primary-hover) !important;
+  background-color: var(--color-primary-hover) !important;
+}

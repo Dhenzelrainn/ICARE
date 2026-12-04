@@ -2049,3 +2049,21 @@ body.role-shell [data-slot="sidebar"][data-state="collapsed"] .role-sidebar .sid
 .superadmin-portal .superadmin-gamified-table .text-end {
   text-align: right;
 }
+
+body.role-shell .role-page-footer {
+  margin-top: auto;
+  padding: var(--space-4, 1rem) var(--space-6, 1.5rem);
+}
+
+body.role-shell .role-page-footer a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  color: var(--color-primary, #004085);
+  font-size: 0.875rem;
+}
+
+body.role-shell .role-page-footer a:focus-visible {
+  outline: 3px solid #003366;
+  outline-offset: 2px;
+}

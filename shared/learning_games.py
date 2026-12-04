@@ -1,8 +1,4 @@
-from flask import redirect, render_template, url_for
-
-
-def _render_game_page(template_name):
-    return render_template(template_name)
+from flask import redirect, url_for
 
 
 def _redirect_to_game_menu(category):
@@ -15,16 +11,16 @@ def _redirect_to_letters_round_menu(difficulty):
 
 def register_legacy_game_routes(app, render_react):
     categories = (
-        ("animals", "ANIMALS", "animals", "Animals"),
-        ("bodyparts", "BODYPARTS", "body", "Body Parts"),
-        ("daysmonths", "DAYS&MONTHS", "days", "Days & Months"),
-        ("fruitsveg", "FRUITSVEG", "fruits", "Fruits & Vegetables"),
-        ("numbers", "NUMBERS", "numbers", "Numbers"),
-        ("opposites", "OPPOSITES", "opp", "Opposites"),
-        ("weather", "WEATHER", "weather", "Weather"),
+        ("animals", "animals", "Animals"),
+        ("bodyparts", "body", "Body Parts"),
+        ("daysmonths", "days", "Days & Months"),
+        ("fruitsveg", "fruits", "Fruits & Vegetables"),
+        ("numbers", "numbers", "Numbers"),
+        ("opposites", "opp", "Opposites"),
+        ("weather", "weather", "Weather"),
     )
 
-    for category, directory, filename_suffix, label in categories:
+    for category, filename_suffix, label in categories:
         if category != "bodyparts":
             # Legacy Back and Exit controls use a relative .html menu URL.
             app.add_url_rule(
@@ -48,20 +44,14 @@ def register_legacy_game_routes(app, render_react):
             )
             for round_suffix in ("_r1", "_r2", "_r3"):
                 page = f"{difficulty_stem}{round_suffix}"
-                if category in {"numbers", "opposites", "weather"}:
-                    view = render_react
-                    defaults = {
-                        "title": f"{difficulty.title()} {label} | Round {round_suffix[-1]}",
-                        "body_class": "game-menu-page",
-                    }
-                else:
-                    view = _render_game_page
-                    defaults = {"template_name": f"GAMES/{directory}/{page}.html"}
                 app.add_url_rule(
                     f"/{category}/{page}.html",
                     endpoint=f"game_{category}_{page}",
-                    view_func=view,
-                    defaults=defaults,
+                    view_func=render_react,
+                    defaults={
+                        "title": f"{difficulty.title()} {label} | Round {round_suffix[-1]}",
+                        "body_class": "game-menu-page",
+                    },
                     methods=["GET"],
                 )
 

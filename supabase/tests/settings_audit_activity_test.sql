@@ -1,4 +1,12 @@
 begin;
+
+-- Start from an empty audit history, whatever local use left behind.
+-- The closing rollback restores every row.
+delete from public.superadmin_notifications where true;
+delete from public.settings_audit_events where true;
+delete from public.settings_audit_mutations where true;
+-- Real sign-ins would otherwise push the fixtures past the first page.
+delete from public.portal_activity where true;
 select plan(13);
 
 insert into auth.users (id, email)

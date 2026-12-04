@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { animalItems } from './animalQuestions.js'
 import { createQuizRound, updateQuizRound } from './quizRound.js'
 
 test('every Opposites and Weather round has ten items, four choices, and its original timer', () => {
@@ -89,4 +90,40 @@ test('Opposites keeps each round its own spoken question and praise', () => {
     assert.equal(state.praise, praise)
     for (const { spoken, display } of state.questions) assert.equal(spoken, `${opening}${display}?`)
   }
+})
+
+test('every Animals round keeps its timer, mistake limit, order, and finishes with ten correct', () => {
+  for (const [level, seconds, limit] of [['easy', 20, 3], ['medium', 15, 3], ['hard', 30, 2], ['extreme', 10, 1]]) {
+    for (const round of [1, 2, 3]) {
+      let state = createQuizRound({ game: 'animals', level, round })
+      assert.equal(state.seconds, seconds)
+      assert.equal(state.mistakeLimit, limit)
+      assert.deepEqual(state.questions.map(question => question.display), animalItems[level][round - 1].map(row => row[0]))
+      for (const { answer, options } of state.questions) {
+        assert.equal(new Set(options).size, 4)
+        assert.ok(options.includes(answer))
+        state = updateQuizRound(state, { type: 'choose', index: state.index, option: answer })
+        state = updateQuizRound(state, { type: 'next' })
+      }
+      assert.equal(state.phase, 'complete')
+    }
+  }
+})
+
+test('Animals counts a wrong answer or timeout as a mistake and fails at the limit', () => {
+  const timeOut = state => {
+    for (let second = state.seconds; second > 0; second--) state = updateQuizRound(state, { type: 'tick', index: state.index })
+    return state
+  }
+  let state = timeOut(createQuizRound({ game: 'animals', level: 'hard', round: 1 }))
+  assert.equal(state.phase, 'feedback')
+  assert.equal(state.mistakes, 1)
+  assert.equal(state.feedback, "Time's up!")
+  state = timeOut(updateQuizRound(state, { type: 'next' }))
+  assert.equal(state.phase, 'failed')
+
+  const extreme = createQuizRound({ game: 'animals', level: 'extreme', round: 2 })
+  const wrong = extreme.questions[0].options.find(option => option !== extreme.questions[0].answer)
+  assert.equal(updateQuizRound(extreme, { type: 'choose', index: 0, option: wrong }).phase, 'failed')
+  assert.equal(timeOut(extreme).phase, 'failed')
 })

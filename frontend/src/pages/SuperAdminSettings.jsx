@@ -9,7 +9,7 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from '../components/ui/breadcrumb.jsx'
-import { Card, CardContent } from '../components/ui/card.jsx'
+import { SettingsSectionLayout } from '../components/SettingsSectionLayout.jsx'
 import { Input } from '../components/ui/input.jsx'
 import { Label } from '../components/ui/label.jsx'
 import { Separator } from '../components/ui/separator.jsx'
@@ -35,6 +35,8 @@ import {
   Settings2,
   ShieldCheck,
 } from 'lucide-react'
+import { SecurityAccessSettingsSection } from './SecurityAccessSettings.jsx'
+import { SystemOperationsSettingsSection } from './SystemOperationsSettings.jsx'
 import './SuperAdminSettings.css'
 
 const retentionPath = '/api/superadmin/settings/audit-retention'
@@ -50,13 +52,13 @@ const settingsCategories = [
     id: 'security-access',
     label: 'Security & Access',
     icon: ShieldCheck,
-    available: false,
+    available: true,
   },
   {
     id: 'system-operations',
     label: 'System Operations',
     icon: Server,
-    available: false,
+    available: true,
   },
   {
     id: 'data-management',
@@ -290,27 +292,6 @@ function isGeneralSettings(value) {
     && value.language.source === 'document_default'
     && value.date_format.source === 'not_configured'
     && value.time_format.source === 'not_configured'
-}
-
-function SettingsSectionLayout({ id, title, description, children }) {
-  const titleId = `settings-group-${id}-title`
-
-  return (
-    <section
-      className="settings-section-layout"
-      aria-labelledby={titleId}
-    >
-      <header className="settings-section-layout__intro">
-        <h3 id={titleId}>{title}</h3>
-        <p>{description}</p>
-      </header>
-      <Card className="settings-section-card w-full gap-0 border-[var(--color-border)] bg-[var(--color-canvas)] py-0 shadow-none">
-        <CardContent className="settings-section-card__content">
-          {children}
-        </CardContent>
-      </Card>
-    </section>
-  )
 }
 
 export function GeneralSettingsSection({ result, onRetry }) {
@@ -1015,6 +996,14 @@ export default function SuperAdminSettings() {
               result={generalResult}
               onRetry={reloadGeneralSettings}
             />
+          )}
+
+          {activeSection === 'security-access' && (
+            <SecurityAccessSettingsSection />
+          )}
+
+          {activeSection === 'system-operations' && (
+            <SystemOperationsSettingsSection />
           )}
 
           {activeSection === 'notifications' && (

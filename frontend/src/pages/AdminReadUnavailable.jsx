@@ -1,4 +1,8 @@
 const unavailableMessages = {
+  archivedStudents: 'Student archive status is not modeled in the approved schema.',
+  graduatedStudents: 'Graduation status is not modeled in the approved schema.',
+  addTeacher: 'Adding teachers is not available yet.',
+  adminHome: 'This page has no content.',
   studentAccounts:
     'Student account lists are not available in the approved read scope.',
   enrollment: 'Enrollment records are not part of the approved data model.',

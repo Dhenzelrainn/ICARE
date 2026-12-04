@@ -2,6 +2,8 @@ import unittest
 from unittest.mock import patch
 from uuid import uuid4
 
+from flask import session
+
 from app import app
 from werkzeug.datastructures import MultiDict
 from core.auth import (
@@ -293,6 +295,22 @@ class SuperAdminMessagesApiTests(unittest.TestCase):
                 {"limit": 100},
             ),
         )
+
+    def test_events_stream_stops_once_the_session_has_expired(self):
+        def fake_stream(store, pubsub, profile_id, cursor, *, revalidate, **kwargs):
+            yield f"{revalidate()},"
+            session["last_active_at"] = 0
+            yield f"{revalidate()}"
+
+        with patch(
+            "roles.superadmin.messages.routes.iter_message_event_stream",
+            fake_stream,
+        ):
+            response = self.client_for("SuperAdmin").get(
+                "/api/superadmin/messages/events", buffered=True
+            )
+
+        self.assertEqual(response.get_data(as_text=True), "True,False")
 
     def test_events_stream_rejects_invalid_cursors_before_subscribing(self):
         broker = app.extensions["icare_superadmin_message_event_broker"]

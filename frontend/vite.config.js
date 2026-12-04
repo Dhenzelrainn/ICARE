@@ -50,6 +50,7 @@ export default defineConfig(({ command }) => ({
       '/api': { target: flaskOrigin },
       '/superadmin/api': { target: flaskOrigin },
       '/login': { target: flaskOrigin },
+      '^/privacy-notice(?=\\?|$)': { target: flaskOrigin },
       '/logout': { target: flaskOrigin },
       '/static': { target: flaskOrigin },
     },

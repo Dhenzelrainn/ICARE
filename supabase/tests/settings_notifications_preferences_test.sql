@@ -1,4 +1,10 @@
 begin;
+
+-- Start from an empty audit history, whatever local use left behind.
+-- The closing rollback restores every row.
+delete from public.superadmin_notifications where true;
+delete from public.settings_audit_events where true;
+delete from public.settings_audit_mutations where true;
 select plan(24);
 
 select ok(

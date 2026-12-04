@@ -49,3 +49,8 @@ node_modules/
 
 # Local SQL editor scratch queries
 supabase/snippets/
+
+# Documentation stays local; only READMEs are committed
+docs/
+*.md
+!README.md

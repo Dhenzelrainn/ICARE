@@ -157,6 +157,37 @@ class SettingsAuditStoreTests(unittest.TestCase):
             "session",
         )
 
+    def test_security_policy_events_have_their_own_summary_and_label(self):
+        values = {
+            "max_session_hours": 12,
+            "idle_timeout_minutes": 20,
+            "max_failed_attempts": 4,
+            "lockout_minutes": 10,
+        }
+        self.client.result = [{
+            "id": "f3000000-0000-4000-8000-000000000001",
+            "occurred_at": "2026-12-04T12:00:00+00:00",
+            "actor_name": "superadmin.one",
+            "actor_role": "SuperAdmin",
+            "setting_key": "security.session_policy",
+            "after_value": values,
+        }]
+        events = self.store.list_events_page(
+            "f0000000-0000-4000-8000-000000000001", None, 26
+        )
+        self.assertEqual(events[0]["summary"], "Security policy updated.")
+
+        self.client.result = {
+            "id": "f3000000-0000-4000-8000-000000000001",
+            "setting_key": "security.session_policy",
+            "after_value": values,
+        }
+        details = self.store.event_details(
+            "f0000000-0000-4000-8000-000000000001",
+            "f3000000-0000-4000-8000-000000000001",
+        )
+        self.assertEqual(details["setting_label"], "Session and sign-in policy")
+
     def test_settings_event_details_are_source_specific(self):
         self.client.result = {
             "id": "f3000000-0000-4000-8000-000000000001",

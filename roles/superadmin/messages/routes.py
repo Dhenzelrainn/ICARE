@@ -1,8 +1,10 @@
-from flask import Response, current_app, jsonify, request, stream_with_context
+import time
+from flask import Response, current_app, jsonify, request, session, stream_with_context
 from flask_login import current_user
 from werkzeug.exceptions import BadRequest, HTTPException, RequestEntityTooLarge
 
 from core.auth import validate_csrf_token
+from core.session_policy import expiry_reason
 from .events import (
     MESSAGE_EVENT_STREAM_MAX_LIFETIME_SECONDS,
     MessageEventCursor,
@@ -238,6 +240,11 @@ def register_superadmin_message_routes(app, render_page):
                 user.is_authenticated
                 and user.id == profile_id
                 and user.role == "SuperAdmin"
+                and expiry_reason(
+                    session,
+                    current_app.extensions["icare_security_policy"].current(),
+                    time.time(),
+                ) is None
             )
 
         response = Response(

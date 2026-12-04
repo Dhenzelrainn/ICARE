@@ -85,3 +85,13 @@ test('pre-bundles dependencies used by the lazy Super Admin dashboard', () => {
 
   assert.ok(config.optimizeDeps.include.includes('recharts'))
 })
+
+test('proxies only the exact Privacy Notice page to Flask in development', () => {
+  const { proxy } = viteConfig({ command: 'serve', mode: 'development' }).server
+  const key = '^/privacy-notice(?=\\?|$)'
+  const pattern = new RegExp(key)
+
+  assert.ok(proxy[key])
+  assert.equal(pattern.test('/privacy-notice'), true)
+  assert.equal(pattern.test('/privacy-notice/old'), false)
+})

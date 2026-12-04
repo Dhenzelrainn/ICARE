@@ -505,3 +505,17 @@ body.login-page {
     transition-duration: 0.01ms !important;
   }
 }
+
+.login-privacy {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  margin-top: 0.75rem;
+  color: var(--login-action);
+}
+
+.login-privacy:focus-visible {
+  outline: 3px solid var(--login-focus);
+  outline-offset: 2px;
+}

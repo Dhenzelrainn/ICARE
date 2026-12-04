@@ -63,3 +63,22 @@ test('login presentation preserves the Flask form contract and accessible messag
     await server.close()
   }
 })
+
+test('login links the public Privacy Notice outside the sign-in form', async () => {
+  const server = await createServer({
+    root: frontendRoot,
+    configFile: path.join(frontendRoot, 'vite.config.js'),
+    logLevel: 'silent',
+    server: { middlewareMode: true },
+  })
+
+  try {
+    const { AuthLogin } = await server.ssrLoadModule('/src/pages/AuthLogin.jsx')
+    const html = renderToStaticMarkup(React.createElement(AuthLogin, { csrfToken: 't' }))
+    const afterForm = html.slice(html.indexOf('</form>'))
+
+    assert.match(afterForm, /<a class="login-privacy" href="\/privacy-notice">Privacy Notice<\/a>/)
+  } finally {
+    await server.close()
+  }
+})

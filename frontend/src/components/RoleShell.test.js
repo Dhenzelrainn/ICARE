@@ -399,3 +399,15 @@ test('role shell caps the visible unread badge while naming the full count', () 
   assert.match(markup, /aria-label="Announcements, 100 unread"/)
   assert.match(markup, /role-sidebar-unread-count[^>]*>99\+<\/span>/)
 })
+
+test('every role shell links the Privacy Notice from the page footer, not the sidebar', () => {
+  for (const Shell of [SuperAdminShell, AdminShell, TeacherShell, StudentShell]) {
+    const markup = renderShell(Shell, { activePage: 'dashboard' })
+    const footer = markup.match(/<footer class="role-page-footer">[\s\S]*?<\/footer>/)?.[0]
+
+    assert.match(footer ?? '', /<a href="\/privacy-notice">Privacy Notice<\/a>/)
+    assert.doesNotMatch(footer, /<form|<button/)
+    assert.equal(markup.match(/href="\/privacy-notice"/g).length, 1)
+    assert.ok(markup.indexOf('Page content') < markup.indexOf('role-page-footer'))
+  }
+})

@@ -6,6 +6,7 @@ from core.app_config import RuntimeSettings
 from core.auth import (
     AuthenticationExpired,
     AuthenticationRejected,
+    AuthenticationUnavailable,
     SupabaseAuthProvider,
 )
 
@@ -350,6 +351,64 @@ class SupabaseAuthProviderTests(unittest.TestCase):
                         USER_ID,
                     )
                 self.assertIs(type(raised.exception), expected_error)
+
+    def test_only_rejected_credentials_count_as_rejection(self):
+        from supabase_auth.errors import AuthApiError
+
+        for error, expected in (
+            (AuthApiError("bad", 400, None), AuthenticationRejected),
+            (AuthApiError("slow down", 429, None), AuthenticationUnavailable),
+            (AuthApiError("broken", 500, None), AuthenticationUnavailable),
+            (ConnectionError("offline"), AuthenticationUnavailable),
+        ):
+            with self.subTest(error=error):
+                client_factory = FakeClientFactory()
+
+                def factory(url, api_key, *, options):
+                    client = client_factory(url, api_key, options=options)
+
+                    def sign_in(credentials, error=error):
+                        raise error
+
+                    client.auth.sign_in_with_password = sign_in
+                    return client
+
+                provider = SupabaseAuthProvider(runtime_settings(), factory)
+                with self.assertRaises(expected):
+                    provider.authenticate_credentials("teacher.one", "pw")
+
+    def test_a_rejected_server_key_never_counts_as_a_wrong_password(self):
+        from supabase_auth.errors import AuthApiError
+
+        for status in (401, 403):
+            for broken in ("sign_in", "lookup"):
+                with self.subTest(status=status, broken=broken):
+                    client_factory = FakeClientFactory()
+                    error = AuthApiError("bad key", status, None)
+
+                    def factory(url, api_key, *, options):
+                        client = client_factory(url, api_key, options=options)
+
+                        def fail(*args, error=error):
+                            raise error
+
+                        if broken == "sign_in":
+                            client.auth.sign_in_with_password = fail
+                        else:
+                            client.auth.admin.get_user_by_id = fail
+                        return client
+
+                    provider = SupabaseAuthProvider(runtime_settings(), factory)
+                    with self.assertRaises(AuthenticationUnavailable):
+                        provider.authenticate_credentials("teacher.one", "pw")
+
+    def test_failed_identity_lookup_is_unavailable(self):
+        def factory(url, api_key, *, options):
+            raise ConnectionError("offline")
+
+        provider = SupabaseAuthProvider(runtime_settings(), factory)
+        with self.assertRaises(AuthenticationUnavailable):
+            provider.authenticate_credentials("teacher.one", "pw")
 
     def test_sign_out_uses_local_scope(self):
         client_factory = FakeClientFactory()

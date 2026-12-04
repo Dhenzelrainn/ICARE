@@ -13,6 +13,8 @@ import {
   getApprovedPage,
 } from './routes.js'
 
+const MaintenanceModePage = lazy(() => import('./pages/MaintenanceModePage.jsx'))
+const PrivacyNoticePage = lazy(() => import('./pages/PrivacyNotice.jsx'))
 const GameMenu = lazy(() => import('./pages/GameMenu.jsx'))
 const ColorRound = lazy(() => import('./pages/ColorRound.jsx'))
 const ShapeRound = lazy(() => import('./pages/ShapeRound.jsx'))
@@ -238,6 +240,16 @@ function LoginPage({ route, loginData }) {
 }
 
 function App() {
+  // The server answers 503 at the requested URL, so this wins over every route.
+  const maintenance = readPreviewData('maintenance')
+  if (maintenance) {
+    return (
+      <Suspense fallback={<p role="status">Loading maintenance notice.</p>}>
+        <MaintenanceModePage {...maintenance} />
+      </Suspense>
+    )
+  }
+
   const { pathname } = window.location
   const roundRoute = getRoundRoute(pathname)
   if (roundRoute) {
@@ -259,7 +271,13 @@ function App() {
     )
   }
 
-  const route = getApprovedPage(pathname)
+  // A bad student id or date matches no route but still has the server's explanation.
+  const route = getApprovedPage(pathname) ?? (readPreviewData('teacher-unavailable') && {
+    page: 'teacherUnavailable',
+    role: 'teacher',
+    navPage: 'students',
+    title: 'Page Unavailable | iCare Daycare',
+  })
   if (!route) return null
   if (route.page === 'login') {
     const loginData = readLoginPageData()
@@ -268,6 +286,13 @@ function App() {
       return null
     }
     return <LoginPage route={route} loginData={loginData} />
+  }
+  if (route.page === 'privacyNotice') {
+    return (
+      <Suspense fallback={<p role="status">Loading the Privacy Notice.</p>}>
+        <PrivacyNoticePage />
+      </Suspense>
+    )
   }
   return (
     <Toaster>

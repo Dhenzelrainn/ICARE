@@ -15,6 +15,9 @@ import {
   filterActivityEvents,
   getActivityDetailsPath,
 } from '../features/activityLog.js'
+import { formatMaintenanceWindow } from '../features/maintenanceMode.js'
+import { formatPrivacyNotice } from '../features/privacyNotice.js'
+import { formatSecurityPolicy } from '../features/securityPolicy.js'
 import './SuperAdminActivityLog.css'
 
 const activityPath = '/api/superadmin/activity'
@@ -51,6 +54,11 @@ function roleName(role) {
 function detailRows(data) {
   if (data.source === 'settings') {
     const pendingEffectiveAt = data.after_value?.pending_effective_at
+    const formatValue = {
+      'security.session_policy': formatSecurityPolicy,
+      'operations.maintenance_window': formatMaintenanceWindow,
+      'operations.privacy_notice': formatPrivacyNotice,
+    }[data.setting_key] ?? formatRetentionPolicy
     return [
       ['Activity', 'Settings change'],
       ['Setting', data.setting_label],
@@ -59,8 +67,8 @@ function detailRows(data) {
         'Date and time',
         data.occurred_at ? timestamp.format(new Date(data.occurred_at)) : null,
       ],
-      ['Before', formatRetentionPolicy(data.before_value)],
-      ['After', formatRetentionPolicy(data.after_value)],
+      ['Before', formatValue(data.before_value)],
+      ['After', formatValue(data.after_value)],
       [
         'Effective date',
         timestamp.format(new Date(pendingEffectiveAt || data.occurred_at)),

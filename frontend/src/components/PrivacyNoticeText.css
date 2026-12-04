@@ -1,0 +1,6 @@
+.privacy-notice-text {
+  min-width: 0;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

@@ -70,6 +70,10 @@ class LegacyGameRouteTests(unittest.TestCase):
             for category, stem, suffix in (
                 ("shapes", "shapes", ""),
                 ("letters", "letters", ""),
+                ("animals", "animals", ".html"),
+                ("bodyparts", "body", ".html"),
+                ("daysmonths", "days", ".html"),
+                ("fruitsveg", "fruits", ".html"),
                 ("numbers", "numbers", ".html"),
                 ("opposites", "opp", ".html"),
                 ("weather", "weather", ".html"),

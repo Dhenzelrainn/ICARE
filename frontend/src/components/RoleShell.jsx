@@ -231,6 +231,9 @@ export function RoleShellLayout({
         inert={isMobile && mobileOpen}
       >
         {children}
+        <footer className="role-page-footer">
+          <a href="/privacy-notice">Privacy Notice</a>
+        </footer>
       </SidebarInset>
     </>
   )

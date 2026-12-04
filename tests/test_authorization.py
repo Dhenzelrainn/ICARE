@@ -303,6 +303,12 @@ class RouteMatrixTests(unittest.TestCase):
             None,
         )
         flask_app.extensions.pop("icare_superadmin_notifications_store", None)
+        security_store = patch.dict(
+            flask_app.extensions,
+            {"icare_security_policy_store": None, "icare_maintenance_store": None, "icare_privacy_notice_store": None},
+        )
+        security_store.start()
+        self.addCleanup(security_store.stop)
 
     def tearDown(self):
         flask_app.config["AUTH_LOGIN_ENABLED"] = self.original_auth_enabled

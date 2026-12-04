@@ -26,6 +26,15 @@ CSRF_FORM_FIELD = "csrf_token"
 _DUMMY_LOGIN_EMAIL = "unknown-user@example.invalid"
 
 
+class AuthenticationUnavailable(Exception):
+    """Sign-in could not be checked, so it is not a failed password."""
+
+
+def _has_status(exc, status):
+    # A 401 or 403 means a bad server key, not a wrong password.
+    return getattr(exc, "status", None) == status
+
+
 class AuthenticationRejected(Exception):
     pass
 
@@ -118,7 +127,9 @@ class SupabaseAuthProvider:
                 {"email": email, "password": password}
             )
         except Exception as exc:
-            raise AuthenticationRejected() from exc
+            if _has_status(exc, 400):
+                raise AuthenticationRejected() from exc
+            raise AuthenticationUnavailable() from exc
 
         auth_user = auth_response.user
         auth_session = auth_response.session
@@ -142,7 +153,7 @@ class SupabaseAuthProvider:
             self._revoke_tokens(client, tokens)
             if isinstance(exc, AuthenticationRejected):
                 raise
-            raise AuthenticationRejected() from exc
+            raise AuthenticationUnavailable() from exc
 
         return AuthenticationResult(user=user, tokens=tokens)
 
@@ -197,8 +208,8 @@ class SupabaseAuthProvider:
         return client
 
     def _resolve_login_identity(self, username: str) -> tuple[str | None, str]:
-        elevated_client = self._client(self._secret_key, auth_admin=True)
         try:
+            elevated_client = self._client(self._secret_key, auth_admin=True)
             response = (
                 elevated_client.table("profiles")
                 .select("id")
@@ -214,8 +225,10 @@ class SupabaseAuthProvider:
             auth_user = elevated_client.auth.admin.get_user_by_id(profile_id)
             email = getattr(getattr(auth_user, "user", None), "email", None)
             return profile_id, email or _DUMMY_LOGIN_EMAIL
-        except Exception:
-            return None, _DUMMY_LOGIN_EMAIL
+        except Exception as exc:
+            if _has_status(exc, 404):
+                return None, _DUMMY_LOGIN_EMAIL
+            raise AuthenticationUnavailable() from exc
 
     def _load_profile(
         self,
@@ -407,6 +420,11 @@ READ_ROLES: dict[str, frozenset[str]] = {
     "superadmin_activity_details_api": _SUPERADMIN_READERS,
     "superadmin_admin_accounts_api": _SUPERADMIN_READERS,
     "superadmin_audit_retention_api": _SUPERADMIN_READERS,
+    "superadmin_security_settings_api": _SUPERADMIN_READERS,
+    "superadmin_maintenance_settings_api": _SUPERADMIN_READERS,
+    "superadmin_privacy_notice_api": _SUPERADMIN_READERS,
+    "superadmin_privacy_notice_versions_api": _SUPERADMIN_READERS,
+    "superadmin_privacy_notice_version_api": _SUPERADMIN_READERS,
     "superadmin_settings_audit_event_details_api": _SUPERADMIN_READERS,
     "superadmin_archived_admins": _SUPERADMIN_READERS,
     "superadmin_archived_teachers": _SUPERADMIN_READERS,
@@ -440,6 +458,11 @@ WRITE_ROLES: dict[str, frozenset[str]] = {
     "superadmin_activity_revoke_api": _SUPERADMIN_READERS,
     "superadmin_audit_retention_preview_api": _SUPERADMIN_READERS,
     "superadmin_audit_retention_update_api": _SUPERADMIN_READERS,
+    "superadmin_security_settings_update_api": _SUPERADMIN_READERS,
+    "superadmin_maintenance_settings_update_api": _SUPERADMIN_READERS,
+    "superadmin_maintenance_cancel_api": _SUPERADMIN_READERS,
+    "superadmin_privacy_notice_draft_api": _SUPERADMIN_READERS,
+    "superadmin_privacy_notice_publish_api": _SUPERADMIN_READERS,
     "superadmin_notification_preference_update_api": _SUPERADMIN_READERS,
     "superadmin_notification_read_api": _SUPERADMIN_READERS,
     "superadmin_announcement_archive_api": _SUPERADMIN_READERS,
@@ -537,9 +560,11 @@ DEFERRED_WRITE_ENDPOINTS = frozenset({
     "mobile_teacher_submit_report",
 })
 
-PUBLIC_ENDPOINTS = frozenset(
-    {"frontend_assets", "login", "logout", "static"}
-)
+PUBLIC_ENDPOINTS = frozenset({
+    "frontend_assets", "login", "logout", "static",
+    # Readable by everyone, including during maintenance.
+    "privacy_notice_page", "public_privacy_notice_api",
+})
 
 # Static learning-game pages carry no role data and stay public. Matching is
 # exact or a child path, so a lookalike route such as /colors_admin is not public.
@@ -567,6 +592,19 @@ def _is_api_rule(rule: str) -> bool:
 
 def _is_public_game_rule(rule: str) -> bool:
     return any(rule == game or rule.startswith(game + "/") for game in PUBLIC_GAME_RULES)
+
+
+def maintenance_applies(endpoint: str | None, rule: str) -> bool:
+    """Whether maintenance blocks a request that authorization already allowed."""
+    if endpoint is None or endpoint in PUBLIC_ENDPOINTS:
+        return False
+    if current_user.is_authenticated:
+        return current_user.role != "SuperAdmin"
+    return _is_public_game_rule(rule)
+
+
+def is_api_rule(rule: str) -> bool:
+    return _is_api_rule(rule)
 
 
 def authorize_request(endpoint: str | None, rule: str, method: str):
