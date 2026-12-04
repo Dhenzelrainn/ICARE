@@ -1,0 +1,163 @@
+.teacher-students-page,
+.teacher-student-detail-page {
+  width: min(100%, var(--content-width));
+  min-width: 0;
+}
+
+.teacher-preview-note {
+  margin: 0 0 var(--space-6);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-info-surface);
+  color: var(--color-info);
+  font-size: var(--font-size-sm);
+}
+
+.teacher-preview-state {
+  padding: var(--space-6);
+}
+
+.teacher-preview-state h2 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-lg);
+}
+
+.teacher-preview-state p {
+  margin: 0;
+  color: var(--color-text);
+}
+
+.teacher-roster-search {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-6);
+}
+
+.teacher-roster-search__field {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-1);
+}
+
+.teacher-roster-search .button {
+  min-width: 9rem;
+}
+
+.teacher-roster-table-region {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-canvas);
+}
+
+.teacher-roster-table {
+  width: 100%;
+  margin-bottom: 0;
+  border-collapse: collapse;
+  table-layout: auto;
+}
+
+.teacher-roster-table > :is(thead, tbody) > tr {
+  height: var(--record-table-row-height);
+}
+
+.teacher-roster-table th,
+.teacher-roster-table td {
+  padding: var(--record-table-cell-block-padding) var(--record-table-cell-inline-padding);
+  border-bottom: 1px solid var(--color-border);
+  text-align: center;
+  vertical-align: middle;
+}
+
+.teacher-roster-table th {
+  color: var(--color-ink);
+  font-weight: 700;
+}
+
+.teacher-roster-table thead th {
+  background: var(--color-surface);
+}
+
+.teacher-roster-table tbody tr:last-child th,
+.teacher-roster-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.teacher-roster-table tbody th {
+  overflow-wrap: anywhere;
+}
+
+.teacher-roster-table .text-end {
+  text-align: right;
+}
+
+.teacher-roster-link {
+  white-space: normal;
+}
+
+.teacher-student-detail-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-4);
+}
+
+.teacher-student-detail-heading h1 {
+  margin-bottom: 0;
+}
+
+.teacher-student-card {
+  padding: clamp(var(--space-4), 4vw, var(--space-6));
+}
+
+.teacher-student-card h2 {
+  margin: 0 0 var(--space-6);
+  font-size: var(--font-size-lg);
+}
+
+.teacher-student-details {
+  display: grid;
+  grid-template-columns: minmax(0, 10rem) minmax(0, 1fr);
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+}
+
+.teacher-student-details dt {
+  color: var(--color-ink);
+  font-weight: 700;
+}
+
+.teacher-student-details dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 36rem) {
+  .teacher-roster-search {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .teacher-roster-search .button {
+    width: 100%;
+  }
+
+  .teacher-roster-table th,
+  .teacher-roster-table td {
+    padding: var(--record-table-cell-block-padding) var(--record-table-cell-inline-padding);
+  }
+
+  .teacher-student-details {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+  }
+
+  .teacher-student-details dd + dt {
+    margin-top: var(--space-3);
+  }
+}

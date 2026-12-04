@@ -3,199 +3,234 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Super Admin - Daycare</title>
+  <title>{% block title %}Super Admin | iCare{% endblock %}</title>
+  <link rel="icon" href="data:,">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
-
-  <style>
-    body {
-      background: #f7f8fb;
-      overflow-x: hidden;
-    }
-
-    /* ✅ Sidebar */
-    .sidebar {
-      width: 250px;
-      min-height: 100vh;
-      position: fixed;
-      left: 0;
-      top: 0;
-      background: linear-gradient(180deg, #004085 10%, #224abe 100%);
-      color: #fff;
-      padding: 20px;
-      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.15);
-      transition: all 0.3s ease;
-      z-index: 1050;
-    }
-
-    .sidebar.hidden {
-      transform: translateX(-260px);
-    }
-
-    .sidebar-header {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      margin-bottom: 10px;
-    }
-
-    .sidebar-header h4 {
-      font-weight: bold;
-      font-size: 1.3rem;
-      margin: 0;
-    }
-
-    .sidebar-divider {
-      border-color: rgba(255,255,255,0.2);
-      margin: 5px 0 15px 0;
-    }
-
-    /* ✅ Main content (ADDED SAFE PADDING) */
-    .main {
-      margin-left: 250px;
-      padding: 28px 28px 28px 80px; /* ⬅ ensures burger NEVER overlaps title */
-      transition: all 0.3s ease;
-    }
-
-    .main.expanded {
-      margin-left: 0;
-      padding-left: 80px; /* still safe when sidebar hidden */
-    }
-
-    .nav-link {
-      color: rgba(255,255,255,0.85);
-      padding: 8px 0;
-      font-weight: 500;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-
-    .nav-link i {
-      font-size: 1.2rem;
-    }
-
-    .nav-link:hover {
-      color: #fff;
-      text-decoration: underline;
-    }
-
-    .card {
-      border-radius: 12px;
-      box-shadow: 0 6px 18px rgba(17,24,39,0.04);
-    }
-
-    /* Hamburger Inside Sidebar */
-    .toggle-btn {
-      background: transparent;
-      color: white;
-      border: none;
-      font-size: 1.5rem;
-      cursor: pointer;
-    }
-
-    /* Floating Hamburger */
-    .floating-btn {
-      position: fixed;
-      top: 18px;
-      left: 18px;
-      background: #004085;
-      color: white;
-      border: none;
-      border-radius: 6px;
-      padding: 8px 10px;
-      cursor: pointer;
-      z-index: 2000;
-      font-size: 1.4rem;
-      display: none;
-      box-shadow: 0 4px 8px rgba(0,0,0,0.2);
-    }
-
-    .floating-btn.show {
-      display: block;
-    }
-
-    /* Responsive */
-    @media (max-width: 768px) {
-      .sidebar {
-        transform: translateX(-260px);
-      }
-      .sidebar.show {
-        transform: translateX(0);
-      }
-
-      .main {
-        margin-left: 0 !important;
-        padding-left: 90px; /* Safe space for floating burger */
-        padding-top: 85px;
-      }
-    }
-  </style>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/fonts.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/legacy-overrides.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/superadmin.css') }}">
+  {% block page_styles %}{% endblock %}
 </head>
 
-<body>
+<body class="superadmin-portal{% block body_class %}{% endblock %}">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
 
-  <!-- Floating Burger -->
-  <button class="floating-btn" id="floatingToggle">
-    <i class="bi bi-list"></i>
+  <button class="floating-btn" id="floatingToggle" type="button"
+          aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false">
+    <i class="bi bi-chevron-right" aria-hidden="true"></i>
   </button>
+  <button class="sidebar-backdrop" id="sidebarBackdrop" type="button"
+          aria-label="Close navigation" hidden></button>
 
-  <!-- Sidebar -->
-  <div class="sidebar" id="sidebar">
-    <div class="sidebar-header">
-      <button class="toggle-btn" id="toggleSidebar"><i class="bi bi-list"></i></button>
-      <h4>Super Admin</h4>
-    </div>
+  <aside class="sidebar" id="sidebar" aria-label="Super Admin sidebar">
+    <header class="sidebar-header">
+      <a class="sidebar-brand" href="{{ url_for('super_admin_dashboard') }}">
+        <img src="{{ url_for('static', filename='icare-logo3.png') }}"
+             width="218" height="73" alt="iCare Daycare Management System">
+      </a>
+      <button class="toggle-btn" id="toggleSidebar" type="button"
+              aria-label="Collapse navigation" aria-controls="sidebar" aria-expanded="true">
+        <i class="bi bi-chevron-left" aria-hidden="true"></i>
+      </button>
+    </header>
 
-    <hr class="sidebar-divider">
+    <nav class="sidebar-nav" aria-label="Super Admin navigation">
+      <p class="nav-section-label">Overview</p>
+      <ul class="nav flex-column">
+        <li class="nav-item">
+          <a class="nav-link{% if request.endpoint == 'super_admin_dashboard' %} active{% endif %}"
+             href="{{ url_for('super_admin_dashboard') }}"
+             aria-label="Dashboard" title="Dashboard"
+             {% if request.endpoint == 'super_admin_dashboard' %}aria-current="page"{% endif %}>
+            <i class="bi bi-speedometer2" aria-hidden="true"></i><span class="nav-link__label">Dashboard</span>
+          </a>
+        </li>
+      </ul>
 
-    <ul class="nav flex-column">
-      <li class="nav-item mb-1"><a class="nav-link" href="{{ url_for('super_admin_dashboard') }}"><i class="bi bi-speedometer2"></i> Dashboard</a></li>
-      <li class="nav-item mb-1"><a class="nav-link" href="{{ url_for('superadmins_admins') }}"><i class="bi bi-people"></i> Admins</a></li>
-      <li class="nav-item mb-1"><a class="nav-link" href="{{ url_for('superadmin_teachers') }}"><i class="bi bi-mortarboard"></i> Teachers</a></li>
-      <li class="nav-item mb-1"><a class="nav-link" href="{{ url_for('superadmin_students') }}"><i class="bi bi-journal-text"></i> Students</a></li>
-      <li class="nav-item mb-1"><a class="nav-link" href="{{ url_for('superadmin_gamified') }}"><i class="bi bi-controller"></i> Gamified</a></li>
-      <li class="nav-item mt-3"><a class="nav-link" href="{{ url_for('logout') }}"><i class="bi bi-box-arrow-right"></i> Logout</a></li>
-    </ul>
-  </div>
+      <p class="nav-section-label">Records</p>
+      <ul class="nav flex-column">
+        <li class="nav-item">
+          <a class="nav-link{% if request.endpoint in ('superadmins_admins', 'superadmin_archived_admins', 'superadmin_view_admin') %} active{% endif %}"
+             href="{{ url_for('superadmins_admins') }}"
+             aria-label="Admins" title="Admins"
+             {% if request.endpoint in ('superadmins_admins', 'superadmin_archived_admins', 'superadmin_view_admin') %}aria-current="page"{% endif %}>
+            <i class="bi bi-people" aria-hidden="true"></i><span class="nav-link__label">Admins</span>
+          </a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link{% if request.endpoint == 'super_admin_admin_registration' %} active{% endif %}"
+             href="{{ url_for('super_admin_admin_registration') }}"
+             aria-label="Register Admin" title="Register Admin"
+             {% if request.endpoint == 'super_admin_admin_registration' %}aria-current="page"{% endif %}>
+            <i class="bi bi-person-plus" aria-hidden="true"></i><span class="nav-link__label">Register Admin</span>
+          </a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link{% if request.endpoint in ('superadmin_teachers', 'superadmin_archived_teachers', 'superadmin_view_teacher') %} active{% endif %}"
+             href="{{ url_for('superadmin_teachers') }}"
+             aria-label="Teachers" title="Teachers"
+             {% if request.endpoint in ('superadmin_teachers', 'superadmin_archived_teachers', 'superadmin_view_teacher') %}aria-current="page"{% endif %}>
+            <i class="bi bi-mortarboard" aria-hidden="true"></i><span class="nav-link__label">Teachers</span>
+          </a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link{% if request.endpoint in ('superadmin_students', 'superadmin_students_archived', 'superadmin_view_student') %} active{% endif %}"
+             href="{{ url_for('superadmin_students') }}"
+             aria-label="Students" title="Students"
+             {% if request.endpoint in ('superadmin_students', 'superadmin_students_archived', 'superadmin_view_student') %}aria-current="page"{% endif %}>
+            <i class="bi bi-journal-text" aria-hidden="true"></i><span class="nav-link__label">Students</span>
+          </a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link{% if request.endpoint == 'superadmin_gamified' %} active{% endif %}"
+             href="{{ url_for('superadmin_gamified') }}"
+             aria-label="Gamified" title="Gamified"
+             {% if request.endpoint == 'superadmin_gamified' %}aria-current="page"{% endif %}>
+            <i class="bi bi-controller" aria-hidden="true"></i><span class="nav-link__label">Gamified</span>
+          </a>
+        </li>
+      </ul>
+    </nav>
 
-  <!-- Main Content -->
-  <div class="main" id="main">
+    <footer class="sidebar-footer">
+      <form action="{{ url_for('logout') }}" method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="nav-link logout-button" aria-label="Logout" title="Logout">
+          <i class="bi bi-box-arrow-right" aria-hidden="true"></i><span class="nav-link__label">Logout</span>
+        </button>
+      </form>
+    </footer>
+  </aside>
+
+  <main class="main" id="main-content">
     {% with messages = get_flashed_messages(with_categories=true) %}
       {% if messages %}
         {% set latest = messages[-1:] %}
         {% for category, message in latest %}
-          <div class="alert alert-{{ 'success' if category=='success' else 'info' if category=='info' else 'warning' }} alert-dismissible fade show">
+          <div class="alert alert-{{ 'success' if category == 'success' else 'info' if category == 'info' else 'warning' }} alert-dismissible fade show"
+               role="{{ 'alert' if category in ('error', 'danger') else 'status' }}">
             {{ message }}
-            <button class="btn-close" data-bs-dismiss="alert"></button>
+            <button class="btn-close" type="button" data-bs-dismiss="alert" aria-label="Dismiss message"></button>
           </div>
         {% endfor %}
       {% endif %}
     {% endwith %}
 
     {% block content %}{% endblock %}
-  </div>
+  </main>
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
   <script>
-    const sidebar = document.getElementById("sidebar");
-    const main = document.getElementById("main");
-    const toggleBtn = document.getElementById("toggleSidebar");
-    const floatingBtn = document.getElementById("floatingToggle");
+    (() => {
+      const sidebar = document.getElementById("sidebar");
+      const main = document.getElementById("main-content");
+      const toggleBtn = document.getElementById("toggleSidebar");
+      const floatingBtn = document.getElementById("floatingToggle");
+      const backdrop = document.getElementById("sidebarBackdrop");
+      const mobileNavigation = window.matchMedia("(max-width: 768px)");
+      let desktopExpanded = true;
+      let mobileOpen = false;
 
-    function toggleSidebar() {
-      sidebar.classList.toggle("hidden");
-      main.classList.toggle("expanded");
+      function syncNavigation() {
+        const isMobile = mobileNavigation.matches;
+        const open = isMobile ? mobileOpen : desktopExpanded;
+        const mobileDrawerOpen = isMobile && mobileOpen;
 
-      if (sidebar.classList.contains("hidden")) {
-        floatingBtn.classList.add("show");
-      } else {
-        floatingBtn.classList.remove("show");
+        sidebar.classList.toggle("show", mobileDrawerOpen);
+        sidebar.classList.toggle("collapsed", !isMobile && !desktopExpanded);
+        main.classList.toggle("collapsed-sidebar", !isMobile && !desktopExpanded);
+        sidebar.inert = isMobile && !mobileOpen;
+        main.inert = mobileNavigation.matches && open;
+        floatingBtn.hidden = !isMobile || mobileOpen;
+        floatingBtn.classList.toggle("show", isMobile && !mobileOpen);
+        backdrop.hidden = !mobileDrawerOpen;
+        document.body.classList.toggle(
+          "navigation-open",
+          mobileDrawerOpen
+        );
+        toggleBtn.setAttribute("aria-expanded", String(open));
+        toggleBtn.setAttribute(
+          "aria-label",
+          isMobile
+            ? (mobileOpen ? "Close navigation" : "Open navigation")
+            : (desktopExpanded ? "Collapse navigation" : "Expand navigation")
+        );
+        floatingBtn.setAttribute("aria-expanded", String(mobileOpen));
       }
-    }
 
-    toggleBtn.addEventListener("click", toggleSidebar);
-    floatingBtn.addEventListener("click", toggleSidebar);
+      function openNavigation() {
+        if (mobileNavigation.matches) {
+          mobileOpen = true;
+        } else {
+          desktopExpanded = true;
+        }
+        syncNavigation();
+        toggleBtn.focus();
+      }
+
+      function closeNavigation() {
+        if (mobileNavigation.matches) {
+          mobileOpen = false;
+          syncNavigation();
+          floatingBtn.focus();
+        } else {
+          desktopExpanded = false;
+          syncNavigation();
+          toggleBtn.focus();
+        }
+      }
+
+      toggleBtn.addEventListener("click", () => {
+        if (mobileNavigation.matches) {
+          if (mobileOpen) {
+            closeNavigation();
+          } else {
+            openNavigation();
+          }
+        } else {
+          desktopExpanded = !desktopExpanded;
+          syncNavigation();
+          toggleBtn.focus();
+        }
+      });
+      floatingBtn.addEventListener("click", openNavigation);
+      backdrop.addEventListener("click", closeNavigation);
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && mobileNavigation.matches && mobileOpen) {
+          closeNavigation();
+          return;
+        }
+
+        if (event.key === "Tab" && mobileNavigation.matches && mobileOpen) {
+          const controls = sidebar.querySelectorAll("a[href], button:not(:disabled)");
+          const first = controls[0];
+          const last = controls[controls.length - 1];
+
+          if (document.activeElement === backdrop) {
+            event.preventDefault();
+            (event.shiftKey ? last : first).focus();
+          } else if (event.shiftKey && document.activeElement === first) {
+            event.preventDefault();
+            last.focus();
+          } else if (!event.shiftKey && document.activeElement === last) {
+            event.preventDefault();
+            first.focus();
+          }
+        }
+      });
+      mobileNavigation.addEventListener("change", () => {
+        const focusWasInsideSidebar = sidebar.contains(document.activeElement);
+        mobileOpen = false;
+        desktopExpanded = true;
+        syncNavigation();
+        if (mobileNavigation.matches && focusWasInsideSidebar) {
+          floatingBtn.focus();
+        }
+      });
+      syncNavigation();
+    })();
   </script>
 </body>
 </html>

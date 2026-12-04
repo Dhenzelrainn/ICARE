@@ -1,58 +1,74 @@
 {% extends "TEACHER/teacher_Base.html" %}
+{% block title %}Attendance Calendar | iCare Daycare{% endblock %}
 {% block content %}
-<div class="container-fluid mt-4">
+<main class="container-fluid mt-4">
 
-  <h3 class="fw-bold mb-4">
-    Attendance Calendar — {{ month }} {{ year }}
-  </h3>
+  <h1 class="h3 fw-bold mb-4">
+    Attendance Calendar: {{ month }} {{ year }}
+  </h1>
 
   <!-- Navigation Buttons -->
   <div class="mb-3">
     <a href="{{ url_for('teacher_attendance_calendar',
                         year=year if current_month > 1 else year - 1,
                         month=current_month - 1 if current_month > 1 else 12) }}"
-       class="btn btn-outline-secondary me-2">← Previous</a>
+       class="btn btn-outline-secondary btn-lg me-2">← Previous</a>
 
     <a href="{{ url_for('teacher_attendance_calendar',
                         year=year if current_month < 12 else year + 1,
                         month=current_month + 1 if current_month < 12 else 1) }}"
-       class="btn btn-outline-secondary">Next →</a>
+       class="btn btn-outline-secondary btn-lg">Next →</a>
   </div>
 
   <!-- Calendar Grid -->
-  <div class="calendar-grid">
+  <div
+    class="calendar-scroll"
+    role="region"
+    aria-label="Attendance calendar dates"
+    tabindex="0"
+  >
+    <div class="calendar-grid">
 
-    <!-- Week headers -->
-    {% for day in ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] %}
-      <div class="calendar-header">{{ day }}</div>
-    {% endfor %}
+      <!-- Week headers -->
+      {% for day in ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] %}
+        <div class="calendar-header">{{ day }}</div>
+      {% endfor %}
 
-    <!-- Blank days -->
-    {% set blank_days = days[0].weekday() %}
-    {% for _ in range(blank_days) %}
-      <div class="calendar-cell empty"></div>
-    {% endfor %}
+      <!-- Blank days -->
+      {% set blank_days = (days[0].weekday() + 1) % 7 %}
+      {% for _ in range(blank_days) %}
+        <div class="calendar-cell empty"></div>
+      {% endfor %}
 
-    <!-- Actual Days -->
-    {% for day in days %}
-      <a href="{{ url_for('teacher_attendance_date',
-                          selected_date=day.strftime('%Y-%m-%d')) }}"
-         class="calendar-cell text-decoration-none text-dark">
+      <!-- Actual Days -->
+      {% for day in days %}
+        <a href="{{ url_for('teacher_attendance_date',
+                            selected_date=day.strftime('%Y-%m-%d')) }}"
+           aria-label="Attendance for {{ day.strftime('%B %d, %Y') }}"
+           class="calendar-cell text-decoration-none text-dark">
 
-        <div class="fw-bold">{{ day.day }}</div>
+          <div class="fw-bold">{{ day.day }}</div>
 
-      </a>
-    {% endfor %}
+        </a>
+      {% endfor %}
 
+    </div>
   </div>
 
-</div>
+</main>
 
 <style>
+.calendar-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+}
+
 .calendar-grid {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  gap: 10px;
+  grid-template-columns: repeat(7, minmax(44px, 1fr));
+  min-width: 356px;
+  gap: var(--space-2);
 }
 
 .calendar-header {
@@ -83,6 +99,25 @@
   background-color: transparent;
   border: none;
   pointer-events: none;
+}
+
+@media (max-width: 480px) {
+  .calendar-grid {
+    min-width: 332px;
+    gap: var(--space-1);
+  }
+
+  .calendar-header {
+    font-size: 0.7rem;
+  }
+
+  .calendar-cell {
+    height: 64px;
+  }
+}
+
+.calendar-cell:not(.empty) {
+  min-width: 44px;
 }
 </style>
 

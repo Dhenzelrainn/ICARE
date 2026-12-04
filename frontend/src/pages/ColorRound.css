@@ -1,0 +1,107 @@
+.color-menu.color-round--extreme-final {
+  background: linear-gradient(135deg, #ff5e5e, #ffa04d);
+  color: #330000;
+}
+
+.color-round__content {
+  align-self: center;
+  justify-self: center;
+  width: min(100%, 54rem);
+  text-align: center;
+  padding-bottom: var(--space-6);
+}
+
+.color-round__content h1 {
+  color: inherit;
+  font-size: clamp(1.75rem, 5vw, 2.25rem);
+  margin: 0 0 var(--space-4);
+}
+
+.color-round__stats {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2) var(--space-4);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.color-round__prompt {
+  margin: var(--space-4) 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.color-round__options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  width: min(100%, 26rem);
+  margin-inline: auto;
+}
+
+.color-round__swatch {
+  aspect-ratio: 1;
+  min-height: 44px;
+  padding: 0;
+  border: 2px solid var(--color-ink);
+  border-radius: var(--radius-lg);
+  cursor: pointer;
+}
+
+.color-round__swatch:not(:disabled):hover {
+  box-shadow: 0 0 0 2px var(--color-ink);
+}
+
+.color-round__swatch:not(:disabled):active {
+  box-shadow: inset 0 0 0 3px white;
+}
+
+.color-round__swatch:disabled {
+  cursor: not-allowed;
+}
+
+.color-round__feedback {
+  width: fit-content;
+  margin: var(--space-4) auto var(--space-2);
+  min-height: 1.5em;
+  font-weight: 700;
+}
+
+.color-round__feedback:not(:empty) {
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-sm);
+  color: var(--color-danger);
+  background: var(--color-error-surface);
+}
+
+.color-round__feedback[data-correct="true"]:not(:empty) {
+  color: var(--color-success);
+  background: var(--color-success-surface);
+}
+
+.color-round .color-round__action {
+  min-height: 44px;
+  padding: var(--space-3) var(--space-6);
+  font-weight: 700;
+  background: var(--color-primary);
+  color: white;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.color-round__next {
+  min-height: 44px;
+}
+
+.color-round .color-round__action:is(:hover, :active) {
+  background: var(--color-primary-hover);
+  color: white;
+}
+
+@media (min-width: 44rem) {
+  .color-round__options {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: 100%;
+  }
+}

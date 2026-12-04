@@ -1,0 +1,1797 @@
+body:is(.role-shell, .superadmin-portal) {
+  --sidebar-expanded-width: 250px;
+  --sidebar-rail-width: 76px;
+  min-width: 320px;
+  min-height: 100vh;
+  overflow-x: clip;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-family: var(--font-family);
+}
+
+body.superadmin-portal {
+  --color-attendance-present: #3fc249;
+  --color-attendance-late: #fdc003;
+}
+
+body.superadmin-dashboard {
+  --dashboard-canvas: var(--color-surface);
+  --dashboard-shadow: 0 5px 18px rgb(58 130 252 / 9%);
+  --dashboard-control-border: #7f8c96;
+  min-width: 0;
+  background: var(--dashboard-canvas);
+}
+
+:is(.role-shell, .superadmin-portal) a[href],
+:is(.role-shell, .superadmin-portal) button:not(:disabled),
+:is(.role-shell, .superadmin-portal) select:not(:disabled),
+:is(.role-shell, .superadmin-portal) label {
+  cursor: pointer;
+}
+
+:is(.role-shell, .superadmin-portal) button:disabled,
+:is(.role-shell, .superadmin-portal) input:disabled,
+:is(.role-shell, .superadmin-portal) select:disabled {
+  cursor: not-allowed;
+}
+
+:is(.role-shell, .superadmin-portal) .sidebar {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 1050;
+  display: flex;
+  width: var(--sidebar-expanded-width);
+  min-height: 100vh;
+  padding: 1rem var(--space-3);
+  flex-direction: column;
+  background: var(--color-canvas);
+  border-right: 1px solid var(--color-border);
+  color: var(--color-text);
+  box-shadow: none;
+  transition: width 180ms ease, transform 180ms ease;
+  transform: translateX(-100%);
+}
+
+:is(.role-shell, .superadmin-portal) .sidebar.collapsed {
+  width: var(--sidebar-rail-width);
+  padding-inline: var(--space-2);
+}
+
+:is(.role-shell, .superadmin-portal) .sidebar.collapsed .sidebar-header {
+  display: flex;
+  min-height: 44px;
+  justify-content: center;
+}
+
+:is(.role-shell, .superadmin-portal) .sidebar.collapsed .sidebar-brand,
+:is(.role-shell, .superadmin-portal) .sidebar.collapsed .nav-section-label {
+  display: none;
+}
+
+:is(.role-shell, .superadmin-portal) .sidebar.collapsed .sidebar-nav :is(.nav-link, .role-sidebar-link),
+:is(.role-shell, .superadmin-portal) .sidebar.collapsed .sidebar-footer :is(.nav-link, .role-sidebar-link) {
+  position: relative;
+  justify-content: center;
+  gap: 0;
+  padding-inline: 0;
+}
+
+:is(.role-shell, .superadmin-portal) .sidebar.collapsed .sidebar-nav :is(.nav-link, .role-sidebar-link) i,
+:is(.role-shell, .superadmin-portal) .sidebar.collapsed .sidebar-footer :is(.nav-link, .role-sidebar-link) i {
+  width: 20px;
+  flex-basis: 20px;
+  font-size: 1.25rem;
+}
+
+:is(.role-shell, .superadmin-portal) .sidebar.collapsed .sidebar-nav :is(.nav-link__label, .role-sidebar-link__label),
+:is(.role-shell, .superadmin-portal) .sidebar.collapsed .sidebar-footer :is(.nav-link__label, .role-sidebar-link__label) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+:is(.role-shell, .superadmin-portal) .sidebar.collapsed .sidebar-footer form {
+  width: 100%;
+}
+
+:is(.role-shell, .superadmin-portal) .sidebar.collapsed .toggle-btn i {
+  transform: rotate(180deg);
+}
+
+:is(.role-shell, .superadmin-portal) .toggle-btn i {
+  transition: transform 180ms ease;
+}
+
+:is(.role-shell, .superadmin-portal) .sidebar-header {
+  display: grid;
+  margin: 0;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  grid-template-areas: "brand toggle";
+  align-items: center;
+  column-gap: var(--space-1);
+}
+
+:is(.role-shell, .superadmin-portal) .sidebar-brand {
+  grid-area: brand;
+  display: inline-flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  border-radius: var(--radius-sm);
+}
+
+:is(.role-shell, .superadmin-portal) .sidebar-brand img {
+  display: block;
+  width: 100%;
+  height: auto;
+  object-fit: contain;
+}
+
+:is(.role-shell, .superadmin-portal) .toggle-btn,
+:is(.role-shell, .superadmin-portal) .floating-btn {
+  display: inline-flex;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-primary);
+  font-size: 1.25rem;
+  transition: color 160ms ease, transform 120ms ease;
+}
+
+:is(.role-shell, .superadmin-portal) .toggle-btn {
+  grid-area: toggle;
+  justify-self: end;
+}
+
+:is(.role-shell, .superadmin-portal) .toggle-btn:hover,
+:is(.role-shell, .superadmin-portal) .floating-btn:hover {
+  color: var(--color-primary-hover);
+}
+
+:is(.role-shell, .superadmin-portal) .toggle-btn:active,
+:is(.role-shell, .superadmin-portal) .floating-btn:active {
+  transform: scale(0.94);
+}
+
+:is(.role-shell, .superadmin-portal) .floating-btn {
+  position: fixed;
+  top: 1rem;
+  left: 1rem;
+  z-index: 1100;
+  display: none;
+}
+
+:is(.role-shell, .superadmin-portal) .floating-btn.show {
+  display: inline-flex;
+}
+
+:is(.role-shell, .superadmin-portal) .floating-btn[hidden],
+:is(.role-shell, .superadmin-portal) .sidebar-backdrop[hidden] {
+  display: none !important;
+}
+
+:is(.role-shell, .superadmin-portal) .sidebar-nav {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-y: auto;
+}
+
+:is(.role-shell, .superadmin-portal) .nav-section-label,
+:is(.role-shell, .superadmin-portal) .sidebar-nav :is(.nav-link, .role-sidebar-link),
+:is(.role-shell, .superadmin-portal) .sidebar-footer :is(.nav-link, .role-sidebar-link) {
+  font-family: var(--font-family);
+}
+
+:is(.role-shell, .superadmin-portal) .nav-section-label {
+  margin: 0 0 var(--space-1);
+  padding: 0 var(--space-3);
+  color: var(--color-muted);
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+}
+
+:is(.role-shell, .superadmin-portal) .nav-section-label:not(:first-child) {
+  margin-top: var(--space-6);
+}
+
+:is(.role-shell, .superadmin-portal) .sidebar-nav :is(.nav, .role-sidebar-menu) {
+  gap: var(--space-1);
+}
+
+:is(.role-shell, .superadmin-portal) .sidebar-nav :is(.nav-link, .role-sidebar-link) {
+  display: flex;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  align-items: center;
+  gap: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-muted);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: left;
+  text-decoration: none;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+:is(.role-shell, .superadmin-portal) .sidebar-nav :is(.nav-link, .role-sidebar-link) i,
+:is(.role-shell, .superadmin-portal) .sidebar-footer :is(.nav-link, .role-sidebar-link) i {
+  width: 20px;
+  flex: 0 0 20px;
+  font-size: 1.25rem;
+  line-height: 1;
+  text-align: center;
+  color: var(--color-primary);
+  -webkit-text-stroke: 0.5px currentColor;
+}
+
+:is(.role-shell, .superadmin-portal) .sidebar-nav :is(.nav-link, .role-sidebar-link):hover,
+:is(.role-shell, .superadmin-portal) .sidebar-footer :is(.nav-link, .role-sidebar-link):hover {
+  background: var(--color-surface-hover);
+  color: var(--color-primary);
+  text-decoration: none;
+}
+
+:is(.role-shell, .superadmin-portal) .sidebar-nav :is(.nav-link, .role-sidebar-link):hover:not(.active):not([aria-current="page"]):not([data-active]) i,
+:is(.role-shell, .superadmin-portal) .sidebar-footer :is(.nav-link, .role-sidebar-link):hover:not(.active):not([aria-current="page"]):not([data-active]) i {
+  color: var(--color-primary);
+}
+
+:is(.role-shell, .superadmin-portal) .sidebar-nav :is(.nav-link, .role-sidebar-link):active,
+:is(.role-shell, .superadmin-portal) .sidebar-footer :is(.nav-link, .role-sidebar-link):active {
+  background: var(--color-disabled);
+}
+
+:is(.role-shell, .superadmin-portal) .sidebar-nav .nav-link.active,
+:is(.role-shell, .superadmin-portal) .sidebar-nav .nav-link[aria-current="page"],
+:is(.role-shell, .superadmin-portal) .sidebar-nav .role-sidebar-link[data-active],
+:is(.role-shell, .superadmin-portal) .sidebar-nav .role-sidebar-link[aria-current="page"],
+:is(.role-shell, .superadmin-portal) .sidebar-footer .nav-link.active,
+:is(.role-shell, .superadmin-portal) .sidebar-footer .nav-link[aria-current="page"],
+:is(.role-shell, .superadmin-portal) .sidebar-footer .role-sidebar-link[data-active],
+:is(.role-shell, .superadmin-portal) .sidebar-footer .role-sidebar-link[aria-current="page"] {
+  background: #eff6ff;
+  box-shadow: inset 3px 0 0 #3a82fc;
+  color: var(--color-primary);
+  font-weight: 700;
+}
+
+:is(.role-shell, .superadmin-portal) .sidebar-footer {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+}
+
+:is(.role-shell, .superadmin-portal) .sidebar-footer form {
+  margin: 0;
+}
+
+:is(.role-shell, .superadmin-portal) .sidebar-footer :is(.nav-link, .role-sidebar-link) {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  align-items: center;
+  gap: var(--space-2);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-muted);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: left;
+}
+
+:is(.role-shell, .superadmin-portal) .main {
+  min-height: 100vh;
+  margin-left: var(--sidebar-expanded-width);
+  padding: var(--space-6) var(--space-4);
+  transition: margin-left 180ms ease;
+}
+
+@media (min-width: 1025px) {
+  .superadmin-portal .main {
+    padding-inline: 2.5rem;
+  }
+}
+
+:is(.role-shell, .superadmin-portal) .main.collapsed-sidebar {
+  margin-left: var(--sidebar-rail-width);
+}
+
+:is(.role-shell, .superadmin-portal) .main.expanded {
+  margin-left: 0;
+}
+
+:is(.role-shell, .superadmin-portal) .sidebar-backdrop {
+  display: none;
+}
+
+.superadmin-portal .superadmin-page {
+  width: 100%;
+  margin-inline: 0;
+}
+
+.superadmin-portal .page-header {
+  margin-bottom: var(--space-8);
+}
+
+.superadmin-portal .page-header h1 {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: clamp(1.75rem, 1.5rem + 0.5vw, 2rem);
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.superadmin-portal .page-header p {
+  max-width: 68ch;
+  margin: var(--space-2) 0 0;
+  color: var(--color-text);
+}
+
+.superadmin-portal .dashboard-breadcrumb {
+  margin-bottom: var(--space-3);
+  color: var(--color-muted);
+  font-size: var(--font-size-sm);
+}
+
+.superadmin-portal .dashboard-breadcrumb ol {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  align-items: center;
+  gap: var(--space-2);
+  list-style: none;
+}
+
+.superadmin-portal .dashboard-breadcrumb li + li::before {
+  margin-right: var(--space-2);
+  color: var(--color-muted);
+  content: "/";
+}
+
+.superadmin-portal .dashboard-breadcrumb [aria-current="page"] {
+  color: var(--color-ink);
+  font-weight: 700;
+}
+
+.superadmin-portal .dashboard-header {
+  display: flex;
+  margin-bottom: var(--space-6);
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.superadmin-portal .dashboard-header .fixture-notice {
+  display: inline-flex;
+  min-height: 44px;
+  max-width: 100%;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  align-items: center;
+  gap: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: #eff6ff;
+  color: var(--color-primary);
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.superadmin-portal .dashboard-header .fixture-notice i {
+  flex: 0 0 auto;
+}
+
+.superadmin-portal .dashboard-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin-bottom: var(--space-6);
+}
+
+.superadmin-portal .dashboard-metric {
+  display: flex;
+  min-width: 0;
+  min-height: 8.5rem;
+  padding: var(--space-4);
+  flex-direction: column;
+  justify-content: flex-start;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-canvas);
+}
+
+.superadmin-portal .dashboard-metric__top {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.superadmin-portal .dashboard-metric h3 {
+  min-width: 0;
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--font-size-md);
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.superadmin-portal .dashboard-metric__body {
+  display: flex;
+  min-width: 0;
+  margin-top: var(--space-2);
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.superadmin-portal .dashboard-metric__value {
+  display: block;
+  color: var(--color-ink);
+  font-size: clamp(1.75rem, 1.5rem + 0.7vw, 2rem);
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.superadmin-portal .dashboard-metric__detail {
+  margin-top: auto;
+  padding-top: var(--space-2);
+  color: var(--color-muted);
+  font-size: var(--font-size-sm);
+  line-height: 1.35;
+}
+
+.superadmin-portal .dashboard-empty {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-canvas);
+  color: var(--color-text);
+}
+
+.superadmin-portal .dashboard-chart-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin-bottom: var(--space-6);
+}
+
+.superadmin-portal .dashboard-chart,
+.superadmin-portal .recent-activity {
+  min-width: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-canvas);
+}
+
+.superadmin-portal .dashboard-chart {
+  display: flex;
+  min-height: 17rem;
+  padding: var(--space-4);
+  flex-direction: column;
+}
+
+.superadmin-portal .dashboard-chart--attendance {
+  min-height: 0;
+  align-self: start;
+}
+
+.superadmin-portal .dashboard-chart__header,
+.superadmin-portal .recent-activity__header {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.superadmin-portal .dashboard-chart__header h2,
+.superadmin-portal .recent-activity h2 {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: var(--font-size-xl);
+  font-weight: 750;
+}
+
+.superadmin-portal .dashboard-chart__header p,
+.superadmin-portal .recent-activity header p {
+  margin: var(--space-1) 0 0;
+  color: var(--color-muted);
+  font-size: var(--font-size-md);
+}
+
+.superadmin-portal .attendance-layout {
+  display: grid;
+  min-height: 0;
+  margin: auto 0;
+  grid-template-columns: minmax(6.5rem, 8.5rem) minmax(0, 1fr);
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+}
+
+.superadmin-portal .attendance-donut-wrap {
+  position: relative;
+  width: min(100%, 8.5rem);
+  aspect-ratio: 1;
+  margin-inline: auto;
+}
+
+.superadmin-portal .attendance-donut {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.superadmin-portal .attendance-donut__track,
+.superadmin-portal .attendance-donut__segment {
+  fill: none;
+  stroke-width: 14;
+}
+
+.superadmin-portal .attendance-donut__segment-outline {
+  fill: none;
+  stroke: var(--color-ink);
+  stroke-width: 18;
+  transform: rotate(-90deg);
+  transform-origin: 60px 60px;
+  stroke-linecap: butt;
+}
+
+.superadmin-portal .attendance-donut__track {
+  stroke: var(--color-disabled);
+}
+
+.superadmin-portal .attendance-donut__segment {
+  transform: rotate(-90deg);
+  transform-origin: 60px 60px;
+  stroke-linecap: butt;
+}
+
+.superadmin-portal .attendance-donut__divider {
+  fill: none;
+  stroke: var(--color-disabled);
+  stroke-width: 3;
+  stroke-linecap: butt;
+}
+
+.superadmin-portal .attendance-donut__segment--present,
+.superadmin-portal .attendance-legend__key--present {
+  stroke: var(--color-attendance-present);
+  background: var(--color-attendance-present);
+}
+
+.superadmin-portal .attendance-donut__segment--absent,
+.superadmin-portal .attendance-legend__key--absent {
+  stroke: var(--color-danger);
+  background: var(--color-danger);
+}
+
+.superadmin-portal .attendance-donut__segment--late,
+.superadmin-portal .attendance-legend__key--late {
+  stroke: var(--color-attendance-late);
+  background: var(--color-attendance-late);
+}
+
+.superadmin-portal .attendance-donut__center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  pointer-events: none;
+  color: var(--color-ink);
+  line-height: 1.2;
+}
+
+.superadmin-portal .attendance-donut__center strong {
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+}
+
+.superadmin-portal .attendance-donut__center span {
+  color: var(--color-muted);
+  font-size: 0.75rem;
+}
+
+.superadmin-portal .attendance-legend {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  gap: var(--space-2);
+  list-style: none;
+}
+
+.superadmin-portal .attendance-legend li {
+  display: grid;
+  min-width: 0;
+  min-height: 32px;
+  grid-template-columns: 0.75rem max-content max-content;
+  align-items: center;
+  justify-content: start;
+  gap: var(--space-2);
+  color: var(--color-text);
+  font-size: var(--font-size-md);
+}
+
+.superadmin-portal .attendance-legend__key {
+  width: 0.75rem;
+  height: 0.75rem;
+  border: 1px solid var(--color-ink);
+  border-radius: var(--radius-sm);
+}
+
+.superadmin-portal .attendance-legend strong {
+  color: var(--color-ink);
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+}
+
+.superadmin-portal .dashboard-chart__empty {
+  display: grid;
+  min-height: 11rem;
+  margin: var(--space-4) 0 0;
+  padding: var(--space-4);
+  place-items: center;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  text-align: center;
+}
+
+.superadmin-portal .recent-activity {
+  overflow: hidden;
+}
+
+.superadmin-portal .registration-panel {
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-canvas);
+}
+
+.superadmin-portal .registration-panel__header {
+  display: flex;
+  padding: var(--space-4) var(--space-6);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.superadmin-portal .registration-panel__header h2 {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: var(--font-size-lg);
+  font-weight: 750;
+}
+
+.superadmin-portal .registration-panel__header > div > p {
+  margin: var(--space-1) 0 0;
+  color: var(--color-muted);
+  font-size: var(--font-size-sm);
+}
+
+.superadmin-portal .registration-fields {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.superadmin-portal .registration-section {
+  padding: var(--space-6);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.superadmin-portal .registration-section h3 {
+  margin: 0 0 var(--space-4);
+  color: var(--color-ink);
+  font-size: 1.0625rem;
+  font-weight: 750;
+}
+
+.superadmin-portal .registration-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.superadmin-portal .registration-field {
+  min-width: 0;
+}
+
+.superadmin-portal .registration-field--photo,
+.superadmin-portal .registration-field--wide {
+  grid-column: 1 / -1;
+}
+
+.superadmin-portal .registration-field label {
+  display: block;
+  min-height: 1.5rem;
+  margin-bottom: var(--space-1);
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+}
+
+.superadmin-portal .registration-fields:disabled label {
+  cursor: not-allowed;
+}
+
+.superadmin-portal .registration-photo {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.superadmin-portal .registration-photo__placeholder {
+  display: grid;
+  width: 4rem;
+  height: 4rem;
+  flex: 0 0 4rem;
+  place-items: center;
+  border: 1px solid var(--color-border);
+  border-radius: 50%;
+  background: var(--color-surface);
+  color: var(--color-muted);
+  font-size: 1.5rem;
+}
+
+.superadmin-portal .registration-photo .form-control {
+  min-width: 0;
+}
+
+.superadmin-portal .registration-fields .form-control,
+.superadmin-portal .registration-fields .form-select {
+  min-height: 44px;
+  border-color: var(--color-muted);
+  border-radius: var(--radius-md);
+}
+
+.superadmin-portal .registration-fields :disabled {
+  opacity: 1;
+  border-color: var(--color-muted);
+  background-color: var(--color-disabled);
+  color: var(--color-disabled-text);
+}
+
+.superadmin-portal .registration-actions {
+  padding: var(--space-4) var(--space-6);
+}
+
+.superadmin-portal .registration-submit {
+  min-height: 44px;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--color-muted);
+  border-radius: var(--radius-md);
+  background: var(--color-disabled);
+  color: var(--color-disabled-text);
+  font: inherit;
+  font-weight: 700;
+}
+
+.superadmin-portal .registration-submit:disabled {
+  cursor: not-allowed;
+}
+
+@media (max-width: 1024px) {
+  .superadmin-portal .dashboard-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  :is(.role-shell, .superadmin-portal) .sidebar {
+    width: min(250px, calc(100vw - 24px));
+    transform: translateX(-100%);
+  }
+
+  :is(.role-shell, .superadmin-portal) .sidebar.show {
+    transform: translateX(0);
+  }
+
+  :is(.role-shell, .superadmin-portal) .main,
+  :is(.role-shell, .superadmin-portal) .main.expanded,
+  :is(.role-shell, .superadmin-portal) .main.collapsed-sidebar {
+    margin-left: 0 !important;
+    padding: 4rem 1rem var(--space-6);
+  }
+
+  :is(.role-shell, .superadmin-portal) .floating-btn {
+    display: inline-flex;
+  }
+
+  :is(.role-shell, .superadmin-portal) .sidebar-backdrop:not([hidden]) {
+    position: fixed;
+    inset: 0;
+    z-index: 1040;
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    background: rgb(23 50 77 / 38%);
+  }
+
+  .superadmin-portal .page-header {
+    margin-bottom: var(--space-6);
+  }
+
+  .superadmin-portal .dashboard-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .superadmin-portal .registration-panel__header {
+    padding: var(--space-4);
+    align-items: stretch;
+  }
+
+  .superadmin-portal .registration-section,
+  .superadmin-portal .registration-actions {
+    padding: var(--space-4);
+  }
+}
+
+@media (max-width: 960px) {
+  .superadmin-portal .dashboard-chart-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 520px) {
+  .superadmin-portal .dashboard-metrics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .superadmin-portal .registration-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .superadmin-portal .registration-field--photo,
+  .superadmin-portal .registration-field--wide {
+    grid-column: auto;
+  }
+
+  .superadmin-portal .registration-photo {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 360px) {
+  .superadmin-portal .attendance-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .superadmin-portal .attendance-donut-wrap {
+    width: min(100%, 7rem);
+  }
+}
+
+@media (min-width: 769px) {
+  :is(.role-shell, .superadmin-portal) .sidebar {
+    transform: translateX(0);
+  }
+}
+
+body:is(.role-shell, .superadmin-portal).navigation-open {
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.role-shell, .superadmin-portal) .sidebar,
+  :is(.role-shell, .superadmin-portal) .main,
+  :is(.role-shell, .superadmin-portal) .toggle-btn i,
+  :is(.role-shell, .superadmin-portal) .floating-btn,
+  :is(.role-shell, .superadmin-portal) :is(.nav-link, .role-sidebar-link) {
+    transition: none;
+  }
+}
+
+body.superadmin-dashboard .main {
+  background: var(--dashboard-canvas);
+}
+
+.superadmin-dashboard .visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+  clip-path: inset(50%);
+}
+
+.superadmin-dashboard summary {
+  cursor: pointer;
+}
+
+.superadmin-dashboard .superadmin-page {
+  width: 100%;
+  max-width: none;
+  margin-inline: 0;
+}
+
+.superadmin-dashboard .dashboard-toolbar {
+  display: flex;
+  min-width: 0;
+  margin-bottom: var(--space-6);
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.superadmin-dashboard .dashboard-breadcrumb {
+  margin: 0;
+}
+
+.superadmin-dashboard .dashboard-toolbar__tools {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.superadmin-dashboard .dashboard-search {
+  display: grid;
+  width: clamp(12rem, 22vw, 18rem);
+  min-width: 0;
+  gap: var(--space-1);
+}
+
+.superadmin-dashboard .dashboard-search__label {
+  color: var(--color-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.superadmin-dashboard .dashboard-search__control {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+
+.superadmin-dashboard .dashboard-search__control > svg {
+  position: absolute;
+  top: 50%;
+  left: var(--space-3);
+  width: 1.125rem;
+  height: 1.125rem;
+  transform: translateY(-50%);
+  fill: none;
+  stroke: var(--color-muted);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+  pointer-events: none;
+}
+
+.superadmin-dashboard .dashboard-search__control input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3) var(--space-2) 2.5rem;
+  border: 1px solid var(--dashboard-control-border);
+  border-radius: var(--radius-md);
+  background: var(--color-canvas);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.superadmin-dashboard .dashboard-search__control input::placeholder {
+  color: var(--color-muted);
+  opacity: 1;
+}
+
+.superadmin-dashboard .dashboard-notifications {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.superadmin-dashboard .dashboard-notifications summary {
+  display: inline-flex;
+  min-height: 44px;
+  padding-inline: var(--space-3);
+  align-items: center;
+  gap: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  list-style: none;
+}
+
+.superadmin-dashboard .dashboard-notifications summary::-webkit-details-marker {
+  display: none;
+}
+
+.superadmin-dashboard .dashboard-notifications summary:hover {
+  background: #eff6ff;
+}
+
+.superadmin-dashboard .dashboard-notifications summary:active {
+  background: var(--color-disabled);
+}
+
+.superadmin-dashboard .dashboard-notifications summary svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: var(--color-primary);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.superadmin-dashboard .dashboard-notifications__panel {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + var(--space-2));
+  right: 0;
+  width: min(26rem, calc(100vw - 2rem));
+  max-height: min(70vh, 38rem);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-canvas);
+  box-shadow: 0 0.75rem 2rem rgb(23 50 77 / 16%);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.superadmin-dashboard .dashboard-notifications__panel h2 {
+  margin: 0;
+  color: var(--color-ink);
+  font-family: "Fredoka", var(--font-family);
+  font-size: var(--font-size-lg);
+}
+
+.superadmin-dashboard .dashboard-notifications__unread-count {
+  margin-left: auto;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-info-surface);
+  color: var(--color-info);
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.superadmin-dashboard .dashboard-notifications__state,
+.superadmin-dashboard .dashboard-notifications__error {
+  margin: var(--space-2) 0 0;
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+}
+
+.superadmin-dashboard .dashboard-notifications__error,
+.superadmin-dashboard .dashboard-notification__error {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-danger);
+  border-radius: var(--radius-sm);
+  background: var(--color-error-surface);
+  color: var(--color-danger);
+}
+
+.superadmin-dashboard .dashboard-notifications__error[role="alert"] {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.superadmin-dashboard .dashboard-notifications__error[role="alert"] > p {
+  margin: 0;
+}
+
+.superadmin-dashboard .dashboard-notifications__list {
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.superadmin-dashboard .dashboard-notification {
+  min-width: 0;
+  padding-block: var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.superadmin-dashboard .dashboard-notification:last-child {
+  border-bottom: 0;
+}
+
+.superadmin-dashboard .dashboard-notification__summary {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.superadmin-dashboard .dashboard-notification__times {
+  display: grid;
+  margin: var(--space-2) 0 0;
+  gap: var(--space-1);
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+}
+
+.superadmin-dashboard .dashboard-notification__times > div {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: 6.5rem minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.superadmin-dashboard .dashboard-notification__times dt {
+  font-weight: 700;
+}
+
+.superadmin-dashboard .dashboard-notification__times dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.superadmin-dashboard .dashboard-notification__actions {
+  display: flex;
+  min-height: 44px;
+  margin-top: var(--space-2);
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.superadmin-dashboard .dashboard-notification__read-state {
+  color: var(--color-muted);
+  font-size: var(--font-size-sm);
+}
+
+.superadmin-dashboard .dashboard-notification--unread
+  .dashboard-notification__read-state {
+  color: var(--color-primary);
+  font-weight: 700;
+}
+
+.superadmin-dashboard .dashboard-notifications__button {
+  display: inline-flex;
+  min-height: 44px;
+  padding-inline: var(--space-3);
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-canvas);
+  color: var(--color-primary);
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  text-align: center;
+}
+
+.superadmin-dashboard .dashboard-notifications__button:hover:not(:disabled) {
+  border-color: var(--color-primary);
+  background: var(--color-info-surface);
+}
+
+.superadmin-dashboard .dashboard-notifications__button:active:not(:disabled) {
+  background: var(--color-disabled);
+}
+
+.superadmin-dashboard .dashboard-notifications__button:disabled {
+  background: var(--color-disabled);
+  color: var(--color-muted);
+}
+
+.superadmin-dashboard .dashboard-notification__error {
+  margin: var(--space-2) 0 0;
+  font-size: var(--font-size-sm);
+}
+
+.superadmin-dashboard .dashboard-notifications__load-more {
+  width: 100%;
+  margin-top: var(--space-3);
+}
+
+.superadmin-dashboard .dashboard-account {
+  display: inline-flex;
+  min-width: 0;
+  min-height: 44px;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-ink);
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.superadmin-dashboard .dashboard-account__avatar {
+  display: grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--color-primary);
+  color: #fff;
+  font-size: 0.8125rem;
+  font-weight: 800;
+}
+
+.superadmin-dashboard .dashboard-welcome {
+  display: flex;
+  min-width: 0;
+  min-height: 8rem;
+  margin-bottom: var(--space-6);
+  padding: var(--space-6);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-info-surface);
+}
+
+.superadmin-dashboard .dashboard-welcome h1 {
+  margin: 0;
+  color: var(--color-ink);
+  font-family: "Fredoka", var(--font-family);
+  font-size: clamp(1.75rem, 1.45rem + 1vw, 2.25rem);
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+.superadmin-dashboard .dashboard-welcome > div > p {
+  max-width: 58ch;
+  margin: var(--space-2) 0 0;
+  color: var(--color-muted);
+}
+
+.superadmin-dashboard .dashboard-header .fixture-notice,
+.superadmin-dashboard .fixture-notice {
+  flex: 0 0 auto;
+  border-color: #b5c8df;
+  border-radius: var(--radius-md);
+  background: #eff6ff;
+  color: var(--color-primary);
+}
+
+.superadmin-dashboard .dashboard-metrics {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.superadmin-dashboard .dashboard-metric,
+.superadmin-dashboard .dashboard-chart,
+.superadmin-dashboard .dashboard-panel {
+  border-color: var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-canvas);
+  box-shadow: var(--dashboard-shadow);
+}
+
+.superadmin-dashboard .dashboard-metric {
+  min-height: 9rem;
+}
+
+.superadmin-dashboard .dashboard-metric__value {
+  font-size: clamp(2rem, 1.6rem + 0.8vw, 2.5rem);
+  font-weight: 600;
+}
+
+.superadmin-dashboard .dashboard-metric__top > svg,
+.superadmin-dashboard .activity-feed__icon > svg {
+  width: 1.5rem;
+  height: 1.5rem;
+  fill: none;
+  stroke: var(--color-primary);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
+}
+
+.superadmin-dashboard .dashboard-chart-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  align-items: stretch;
+  gap: var(--space-4);
+}
+
+.superadmin-dashboard .dashboard-chart {
+  min-height: 0;
+}
+
+.superadmin-dashboard .dashboard-chart--enrollment {
+  grid-column: span 7;
+}
+
+.superadmin-dashboard .dashboard-chart--attendance {
+  grid-column: span 5;
+  align-self: stretch;
+}
+
+.superadmin-dashboard .recent-activity {
+  grid-column: 1 / -1;
+}
+
+.superadmin-dashboard .learning-leaderboard,
+.superadmin-dashboard .dashboard-chart--classes {
+  grid-column: span 6;
+}
+
+.superadmin-dashboard .dashboard-chart__header h2,
+.superadmin-dashboard .dashboard-panel__header h2 {
+  color: var(--color-ink);
+  font-family: "Fredoka", var(--font-family);
+  font-size: var(--font-size-lg);
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+.superadmin-dashboard .dashboard-chart__header p,
+.superadmin-dashboard .dashboard-panel__header p {
+  color: var(--color-muted);
+  font-size: var(--font-size-sm);
+}
+
+.superadmin-dashboard .enrollment-line-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: var(--space-4);
+  overflow: visible;
+}
+
+.superadmin-dashboard .enrollment-line-chart__grid,
+.superadmin-dashboard .class-count-chart__track {
+  fill: none;
+  stroke: var(--color-border);
+  stroke-width: 1.5;
+}
+
+.superadmin-dashboard .enrollment-line-chart__line {
+  fill: none;
+  stroke: var(--color-primary);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 3.5;
+}
+
+.superadmin-dashboard .enrollment-line-chart__point {
+  fill: var(--color-canvas);
+  stroke: var(--color-primary);
+  stroke-width: 3;
+}
+
+.superadmin-dashboard .enrollment-chart-data {
+  display: grid;
+  margin: var(--space-2) 0 0;
+  padding: var(--space-3) 0 0;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--space-2);
+  border-top: 1px solid var(--color-border);
+  list-style: none;
+}
+
+.superadmin-dashboard .enrollment-chart-data__item {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-1);
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+  text-align: center;
+}
+
+.superadmin-dashboard .enrollment-chart-data__item strong {
+  color: var(--color-ink);
+  font-size: var(--font-size-sm);
+  font-weight: 800;
+}
+
+.superadmin-dashboard .attendance-layout {
+  grid-template-columns: minmax(6rem, 8rem) minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.superadmin-dashboard .attendance-donut-wrap {
+  width: min(100%, 8rem);
+}
+
+.superadmin-dashboard .attendance-legend li {
+  grid-template-columns: 0.75rem minmax(0, 1fr) max-content;
+  font-size: var(--font-size-sm);
+}
+
+.superadmin-dashboard .attendance-legend__key {
+  border-color: var(--color-ink);
+}
+
+.superadmin-dashboard .dashboard-panel {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.superadmin-dashboard .dashboard-panel__header {
+  display: flex;
+  min-width: 0;
+  padding: var(--space-4);
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.superadmin-dashboard .dashboard-panel__header h2,
+.superadmin-dashboard .dashboard-panel__header p {
+  margin: 0;
+}
+
+.superadmin-dashboard .dashboard-panel__header p {
+  margin-top: var(--space-1);
+}
+
+.superadmin-dashboard .activity-feed,
+.superadmin-dashboard .leaderboard,
+.superadmin-dashboard .class-count-chart {
+  margin: 0;
+  padding: 0 var(--space-4);
+  list-style: none;
+}
+
+.superadmin-dashboard .activity-feed__item {
+  display: grid;
+  min-width: 0;
+  min-height: 4.5rem;
+  padding-block: var(--space-3);
+  grid-template-columns: 2.5rem minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.superadmin-dashboard .activity-feed__item:last-child,
+.superadmin-dashboard .leaderboard__item:last-child {
+  border-bottom: 0;
+}
+
+.superadmin-dashboard .activity-feed__icon {
+  display: grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  place-items: center;
+  border-radius: var(--radius-md);
+  background: #eff6ff;
+  color: var(--color-primary);
+  font-size: 1.125rem;
+}
+
+.superadmin-dashboard .activity-feed__icon > svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.superadmin-dashboard .activity-feed__copy {
+  min-width: 0;
+}
+
+.superadmin-dashboard .activity-feed__copy strong {
+  color: var(--color-ink);
+  font-size: var(--font-size-sm);
+}
+
+.superadmin-dashboard .activity-feed__copy p {
+  margin: 0;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.superadmin-dashboard .activity-feed__time {
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+  text-align: right;
+}
+
+.superadmin-dashboard .leaderboard {
+  padding-block: var(--space-2);
+}
+
+.superadmin-dashboard .leaderboard__item {
+  display: grid;
+  min-width: 0;
+  min-height: 3.75rem;
+  padding-block: var(--space-2);
+  grid-template-columns: 2rem minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.superadmin-dashboard .leaderboard__rank {
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  place-items: center;
+  border-radius: 50%;
+  background: #eff6ff;
+  color: var(--color-primary);
+  font-size: var(--font-size-sm);
+  font-weight: 800;
+}
+
+.superadmin-dashboard .leaderboard__name {
+  min-width: 0;
+  color: var(--color-text);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.superadmin-dashboard .leaderboard__score {
+  color: var(--color-ink);
+  font-size: var(--font-size-sm);
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.superadmin-dashboard .class-count-chart {
+  display: grid;
+  padding-block: var(--space-3);
+  gap: var(--space-2);
+}
+
+.superadmin-dashboard .class-count-chart__row {
+  display: grid;
+  min-width: 0;
+  min-height: 2.75rem;
+  grid-template-columns: minmax(4.5rem, 6rem) minmax(2rem, 1fr) max-content;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.superadmin-dashboard .class-count-chart__label,
+.superadmin-dashboard .class-count-chart__count {
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+}
+
+.superadmin-dashboard .class-count-chart__bar {
+  display: block;
+  width: 100%;
+  height: 0.75rem;
+}
+
+.superadmin-dashboard .class-count-chart__track {
+  fill: var(--color-disabled);
+  stroke: none;
+}
+
+.superadmin-dashboard .class-count-chart__fill {
+  fill: var(--color-primary);
+}
+
+.superadmin-dashboard .dashboard-panel__empty {
+  margin: 0;
+  padding: var(--space-4);
+  color: var(--color-text);
+}
+
+.superadmin-dashboard [data-slot="card"].dashboard-panel {
+  padding: 0;
+  gap: 0;
+}
+
+.superadmin-dashboard [data-slot="card"].dashboard-chart {
+  gap: 0;
+  overflow: visible;
+}
+
+.superadmin-dashboard .dashboard-metric__article,
+.superadmin-dashboard .dashboard-chart__article {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+
+.superadmin-dashboard .dashboard-metric__top[data-slot="card-header"],
+.superadmin-dashboard .dashboard-chart__header[data-slot="card-header"] {
+  padding: 0;
+}
+
+.superadmin-dashboard .dashboard-metric__content[data-slot="card-content"] {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  padding: 0;
+  flex-direction: column;
+}
+
+.superadmin-dashboard .dashboard-chart__content[data-slot="card-content"],
+.superadmin-dashboard .dashboard-panel__content[data-slot="card-content"] {
+  min-width: 0;
+  padding: 0;
+}
+
+.superadmin-dashboard .dashboard-search-empty:not([hidden]) {
+  margin-bottom: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-canvas);
+  color: var(--color-text);
+}
+
+.superadmin-dashboard [data-dashboard-searchable][hidden] {
+  display: none !important;
+}
+
+@media (max-width: 1024px) {
+  .superadmin-dashboard .dashboard-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 769px) and (max-width: 1100px) {
+  .superadmin-dashboard .dashboard-welcome {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .superadmin-dashboard .dashboard-welcome .fixture-notice {
+    align-self: flex-start;
+  }
+}
+
+@media (max-width: 960px) {
+  .superadmin-dashboard .dashboard-chart-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .superadmin-dashboard .dashboard-chart--enrollment,
+  .superadmin-dashboard .dashboard-chart--attendance,
+  .superadmin-dashboard .recent-activity,
+  .superadmin-dashboard .learning-leaderboard,
+  .superadmin-dashboard .dashboard-chart--classes {
+    grid-column: 1;
+  }
+}
+
+@media (max-width: 768px) {
+  .superadmin-dashboard .dashboard-toolbar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .superadmin-dashboard .dashboard-toolbar__tools {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .superadmin-dashboard .dashboard-search {
+    width: min(100%, 22rem);
+  }
+
+  .superadmin-dashboard .dashboard-welcome {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 520px) {
+  .superadmin-dashboard .dashboard-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .superadmin-dashboard .dashboard-metric {
+    min-height: 8rem;
+    padding: var(--space-3);
+  }
+
+  .superadmin-dashboard .dashboard-metric h3 {
+    font-size: var(--font-size-sm);
+  }
+
+  .superadmin-dashboard .dashboard-toolbar__tools {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .superadmin-dashboard .dashboard-search {
+    width: 100%;
+    grid-column: 1 / -1;
+  }
+
+  .superadmin-dashboard .dashboard-notifications {
+    min-width: 0;
+  }
+
+  .superadmin-dashboard .dashboard-notifications summary {
+    width: 100%;
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+
+  .superadmin-dashboard .dashboard-notifications__panel {
+    right: calc(100% - 100vw + var(--space-8));
+  }
+
+  .superadmin-dashboard .dashboard-welcome {
+    padding: var(--space-4);
+  }
+
+  .superadmin-dashboard .dashboard-panel__header,
+  .superadmin-dashboard .dashboard-chart {
+    padding: var(--space-3);
+  }
+
+  .superadmin-dashboard .activity-feed,
+  .superadmin-dashboard .leaderboard,
+  .superadmin-dashboard .class-count-chart {
+    padding-inline: var(--space-3);
+  }
+
+  .superadmin-dashboard .activity-feed__item {
+    grid-template-columns: 2.25rem minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+
+  .superadmin-dashboard .activity-feed__icon {
+    width: 2.25rem;
+    height: 2.25rem;
+  }
+
+  .superadmin-dashboard .activity-feed__time {
+    grid-column: 2;
+    text-align: left;
+  }
+}
+
+@media (max-width: 360px) {
+  .superadmin-dashboard .dashboard-metrics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .superadmin-dashboard .attendance-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .superadmin-dashboard .attendance-donut-wrap {
+    width: min(100%, 7rem);
+  }
+}

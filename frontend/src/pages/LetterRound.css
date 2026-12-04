@@ -1,0 +1,32 @@
+.letter-round__word {
+  display: block;
+  font-size: clamp(1.75rem, 8vw, 3rem);
+  letter-spacing: 0.15em;
+  overflow-wrap: anywhere;
+}
+
+.letter-round__form {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.letter-round .letter-round__input {
+  width: 4rem;
+  height: 3.5rem;
+  /* Bootstrap .bg-transparent and .border use !important and match the Input classes. */
+  background: white !important;
+  border: 2px solid var(--color-ink) !important;
+  font-size: 1.75rem;
+  text-align: center;
+}
+
+.letter-round__choices {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-2);
+  width: min(100%, 26rem);
+  margin-inline: auto;
+}

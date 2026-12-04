@@ -1,0 +1,8 @@
+h2[data-slot="toast-title"],
+[data-slot="toast-description"] {
+  margin: 0;
+  font-family: var(--font-family);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+}

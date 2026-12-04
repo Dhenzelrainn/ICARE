@@ -1,0 +1,36 @@
+body.role-shell .role-sidebar .role-sidebar-link {
+  position: relative;
+}
+
+body.role-shell .role-sidebar .role-sidebar-link > .role-sidebar-unread-count {
+  min-width: 1.25rem;
+  min-height: 1.25rem;
+  margin-left: auto;
+  padding: 0 var(--space-1);
+  border-color: var(--color-info);
+  background: var(--color-info-surface);
+  color: var(--color-info);
+  font-size: 0.75rem;
+  line-height: 1;
+}
+
+body.role-shell .role-sidebar .role-sidebar-link > .role-sidebar-unread-count
+  > span {
+  overflow: visible;
+  text-overflow: clip;
+}
+
+body.role-shell
+  [data-slot="sidebar"][data-state="collapsed"]
+  .role-sidebar
+  .role-sidebar-link
+  > .role-sidebar-unread-count {
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-width: 1rem;
+  min-height: 1rem;
+  margin: 0;
+  padding-inline: 0.25rem;
+  font-size: 0.625rem;
+}

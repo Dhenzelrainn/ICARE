@@ -1,0 +1,52 @@
+.shape-round .color-round__content {
+  max-width: 40rem;
+}
+
+.shape-round__target {
+  margin: 0 auto var(--space-4);
+  font-size: clamp(3rem, 8vw, 5rem);
+  line-height: 1.2;
+}
+
+.shape-round__choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.shape-round__choices[data-symbols="true"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.shape-round .shape-round__choice {
+  min-height: 56px;
+  height: auto;
+  padding: var(--space-2) var(--space-3);
+  white-space: normal;
+  font-weight: 700;
+  color: var(--color-ink);
+  box-shadow: inset 0 0 0 1px var(--color-ink);
+  border-radius: var(--radius-md);
+  background: var(--color-canvas);
+  cursor: pointer;
+}
+
+.shape-round__choices[data-symbols="true"] .shape-round__choice {
+  font-size: clamp(1.5rem, 5vw, 2.25rem);
+}
+
+.shape-round .shape-round__choice:not(:disabled):is(:hover, :active) {
+  background: var(--color-surface-hover);
+}
+
+.shape-round .shape-round__choice:disabled {
+  cursor: not-allowed;
+  pointer-events: auto;
+}
+
+.shape-round__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
+}

@@ -1,0 +1,16 @@
+{% extends "ADMIN/admin_base.html" %}
+
+{% block title %}Activity History | iCare{% endblock %}
+
+{% block content %}
+  <header class="page-header portal-page-heading">
+    <p class="portal-page-kicker">Activity log</p>
+    <h1>Recent activity</h1>
+    <p>Review recorded activity for your daycare.</p>
+  </header>
+
+  <section class="empty-state surface" role="status" aria-labelledby="activity-empty-heading">
+    <h2 id="activity-empty-heading">Activity history is not available yet</h2>
+    <p>No activity records are available to display in this view.</p>
+  </section>
+{% endblock %}

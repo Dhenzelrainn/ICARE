@@ -1,0 +1,18 @@
+{% if primary_nav_items %}
+  <nav
+    class="primary-nav{% if nav_class %} {{ nav_class }}{% endif %}"
+    aria-label="{{ nav_label|default('Primary navigation') }}"
+  >
+    <ul class="primary-nav__list">
+      {% for item in primary_nav_items %}
+        <li>
+          <a class="primary-nav__link"
+             href="{{ item.href }}"
+             {% if item.current %}aria-current="page"{% endif %}>
+            {{ item.label }}
+          </a>
+        </li>
+      {% endfor %}
+    </ul>
+  </nav>
+{% endif %}

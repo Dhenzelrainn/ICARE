@@ -1,76 +1,92 @@
 {% extends "TEACHER/teacher_Base.html" %}
+{% block title %}Attendance Record | iCare Daycare{% endblock %}
 {% block content %}
-<div class="container-fluid mt-4">
-
-  <!-- 🔹 Page Title + Back Button -->
-  <div class="d-flex justify-content-between align-items-center mb-3">
-    <h3 class="fw-bold">Attendance for {{ date.strftime('%B %d, %Y') }}</h3>
-    <a href="{{ url_for('teacher_attendance_calendar') }}" class="btn btn-outline-secondary">
-      <i class="bi bi-arrow-left-circle me-1"></i> Back to Calendar
+<main class="container-fluid mt-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <h1 class="h3 fw-bold mb-0">
+      Attendance for {{ date.strftime('%B %d, %Y') }}
+    </h1>
+    <a href="{{ url_for('teacher_attendance_calendar') }}" class="btn btn-outline-secondary btn-lg">
+      Back to calendar
     </a>
   </div>
 
-  <!-- 🔹 Attendance Form -->
-  <form method="POST">
-    {% for student in students %}
-      <div class="mb-3">
-        <label class="form-label">{{ student.first_name }} {{ student.last_name }}</label>
-        <select name="attendance_{{ student.id }}" class="form-select">
-          <option value="">-- Select Status --</option>
-          <option value="Present">Present</option>
-          <option value="Absent">Absent</option>
-        </select>
+  {% if students %}
+    <section aria-labelledby="assigned-students-heading">
+      <h2 id="assigned-students-heading" class="h4 fw-bold mb-3">
+        Assigned students
+      </h2>
+      <div
+        class="table-responsive"
+        role="region"
+        aria-label="Attendance status by student"
+        tabindex="0"
+      >
+        <table class="table table-hover table-bordered align-middle">
+          <thead class="table-light">
+            <tr>
+              <th scope="col">Student</th>
+              <th scope="col">Attendance status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for student in students %}
+              <tr>
+                <td>{{ student.first_name }} {{ student.last_name }}</td>
+                <td>{{ student.attendance_status }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
       </div>
-    {% endfor %}
-    <button type="submit" class="btn btn-primary">Save Attendance</button>
-  </form>
-
-  <!-- 🔹 Saved Attendance Display -->
-  {% if saved_attendance %}
-  <div class="card mt-5 p-3 shadow-sm">
-    <h5 class="fw-bold mb-3">Saved Attendance — {{ date.strftime('%B %d, %Y') }}</h5>
-
-    <table class="table table-bordered align-middle">
-      <thead class="table-light">
-        <tr>
-          <th>Student</th>
-          <th>Status</th>
-          <th>Recorded By</th>
-          <th>Timestamp</th>
-        </tr>
-      </thead>
-
-      <tbody>
-        {% for record in saved_attendance %}
-        <tr>
-          <td>
-            {% if record.student %}
-              {{ record.student.first_name }} {{ record.student.last_name }}
-            {% else %}
-              <span class="text-danger">Unknown Student</span>
-            {% endif %}
-          </td>
-
-          <td>
-            {% if record.status == 'Present' %}
-              <span class="badge bg-success"><i class="bi bi-check-circle me-1"></i> Present</span>
-            {% elif record.status == 'Absent' %}
-              <span class="badge bg-danger"><i class="bi bi-x-circle me-1"></i> Absent</span>
-            {% else %}
-              <span class="badge bg-secondary">{{ record.status }}</span>
-            {% endif %}
-          </td>
-
-          <td>{{ record.recorded_by }}</td>
-
-          <!-- 🔥 FIXED: SAFE DATETIME FORMAT -->
-          <td>{{ record.created_at | datefmt("%I:%M %p") }}</td>
-
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
+    </section>
+  {% else %}
+    <p class="alert alert-info" role="status">
+      No students are assigned for this date.
+    </p>
   {% endif %}
-</div>
+
+  {% if saved_attendance %}
+    <section class="mt-5" aria-labelledby="saved-attendance-heading">
+      <h2 id="saved-attendance-heading" class="h4 fw-bold mb-3">
+        Saved attendance
+      </h2>
+      <div
+        class="table-responsive"
+        role="region"
+        aria-label="Saved attendance records"
+        tabindex="0"
+      >
+        <table class="table table-bordered align-middle">
+          <thead class="table-light">
+            <tr>
+              <th scope="col">Student</th>
+              <th scope="col">Status</th>
+              <th scope="col">Recorded at</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for record in saved_attendance %}
+              <tr>
+                <td>
+                  {{ record.student.first_name }} {{ record.student.last_name }}
+                </td>
+                <td>{{ record.status }}</td>
+                <td>
+                  <time datetime="{{ record.recorded_at }}">
+                    {{ record.recorded_at }}
+                  </time>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  {% elif students %}
+    <p class="alert alert-info mt-4" role="status">
+      No attendance records are available for this date.
+    </p>
+  {% endif %}
+</main>
 {% endblock %}

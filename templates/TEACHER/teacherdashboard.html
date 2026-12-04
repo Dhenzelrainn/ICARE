@@ -1,10 +1,11 @@
 {% extends "TEACHER/teacher_Base.html" %}
+{% block title %}Teacher Dashboard | iCare Daycare{% endblock %}
 {% block content %}
-<div class="container-fluid mt-4">
+<main class="container-fluid mt-4">
   <!-- 🔹 Header + Profile -->
   <div class="d-flex justify-content-between align-items-center mb-4">
     <div>
-      <h2 class="fw-bold">Teacher Dashboard</h2>
+      <h1 class="h3 fw-bold">Teacher Dashboard</h1>
       <small class="text-muted">
         Welcome back,
         {{ teacher.first_name }} {{ teacher.surname }}
@@ -25,20 +26,19 @@
         </small>
       </div>
 
-      <div class="rounded-circle overflow-hidden border"
-           style="width: 60px; height: 60px;">
-        <img
-          src="{% if teacher.profile_image %}
-                  {{ url_for('static',
-                             filename='uploads/teacher_profiles/' ~ teacher.profile_image) }}
-                {% else %}
-                  {{ url_for('static',
-                             filename='uploads/teacher_profiles/default_teacher.png') }}
-                {% endif %}"
-          alt="Teacher Profile"
-          class="w-100 h-100"
-          style="object-fit: cover;">
-      </div>
+      {% if teacher.profile_image %}
+        <div class="rounded-circle overflow-hidden border"
+             style="width: 60px; height: 60px;">
+          <img
+            src="{{ url_for('static',
+                           filename='uploads/teacher_profiles/' ~ teacher.profile_image) }}"
+            alt=""
+            width="60"
+            height="60"
+            class="w-100 h-100"
+            style="object-fit: cover;">
+        </div>
+      {% endif %}
     </div>
   </div>
 
@@ -48,61 +48,51 @@
     <div class="col-md-4">
       <div class="card text-center p-4 shadow-sm h-100 d-flex flex-column justify-content-center">
         <div class="fs-2 fw-bold text-primary">{{ total_students }}</div>
-        <div class="text-muted">Students</div>
+        <div class="text-muted">Students assigned today</div>
+        {% if total_students == 0 %}
+          <div class="text-muted mt-2">No students are assigned to you today.</div>
+        {% endif %}
       </div>
     </div>
 
     <!-- Top Scorers by Game -->
     <div class="col-md-4">
       <div class="card text-center p-4 shadow-sm h-100 d-flex flex-column justify-content-center">
-        <div class="fs-2 fw-bold text-success">Top Scorers</div>
-        <div class="text-muted">By Game</div>
-        {% if top_scores_by_game is defined and top_scores_by_game|length > 0 %}
-          <ul class="list-unstyled mt-3 mb-0 text-start mx-auto" style="max-width: 250px;">
-            {% set current_game = None %}
-            {% for game, student_id, name, avg_score in top_scores_by_game %}
-              {% if game != current_game %}
-                <li class="fw-bold mt-3 text-primary">{{ game }}</li>
-                {% set current_game = game %}
-              {% endif %}
-              <li class="ms-3">
-                <a href="{{ url_for('view_student', student_id=student_id) }}">{{ name }}</a>
-                — {{ avg_score|round(1) }}
-              </li>
-            {% endfor %}
-          </ul>
-        {% else %}
-          <div class="text-muted text-center py-3">No scoring data available</div>
-        {% endif %}
+        <h2 class="h5 fw-bold">Learning scores</h2>
+        <p class="text-muted py-3 mb-0" role="status">
+          Learning scores are unavailable in the approved data model.
+        </p>
       </div>
     </div>
 
     <!-- Reports -->
     <div class="col-md-4">
       <div class="card text-center p-4 shadow-sm h-100 d-flex flex-column justify-content-center">
-        <div class="fs-2 fw-bold text-info">{{ total_reports }}</div>
-        <div class="text-muted">Reports</div>
+        <h2 class="h5 fw-bold">Report history</h2>
+        <p class="text-muted py-3 mb-0" role="status">
+          Report history is unavailable in the approved data model.
+        </p>
       </div>
     </div>
   </div>
 
   <!-- 🔹 Quick Actions -->
   <div class="card p-4 shadow-sm">
-    <h5 class="fw-bold mb-3">Quick Actions</h5>
+    <h2 class="h5 fw-bold mb-3">Quick Actions</h2>
     <div class="d-flex gap-3 flex-wrap">
-      <a href="{{ url_for('teacher_attendance_calendar') }}" class="btn btn-primary">
-        <i class="bi bi-mortarboard"></i> Attendance
+      <a href="{{ url_for('teacher_attendance_calendar') }}" class="btn btn-primary btn-lg">
+        <i class="bi bi-mortarboard" aria-hidden="true"></i> Attendance
       </a>
-      <a href="{{ url_for('teacher_Students') }}" class="btn btn-success">
-        <i class="bi bi-people"></i> Students Management
+      <a href="{{ url_for('teacher_Students') }}" class="btn btn-success btn-lg">
+        <i class="bi bi-people" aria-hidden="true"></i> Students Management
       </a>
-      <a href="{{ url_for('teacher_Reports') }}" class="btn btn-warning text-white">
-        <i class="bi bi-journal-text"></i> Reports
+      <a href="{{ url_for('teacher_Reports') }}" class="btn btn-warning text-dark btn-lg">
+        <i class="bi bi-journal-text" aria-hidden="true"></i> Reports
       </a>
-      <a href="{{ url_for('teacher_Progress') }}" class="btn btn-info text-white">
-        <i class="bi bi-folder-check"></i> Students Progress
+      <a href="{{ url_for('teacher_Progress') }}" class="btn btn-info text-dark btn-lg">
+        <i class="bi bi-folder-check" aria-hidden="true"></i> Students Progress
       </a>
     </div>
   </div>
-</div>
+</main>
 {% endblock %}

@@ -42,3 +42,10 @@ static/uploads/
 static/uploads/*
 !static/uploads/**/
 !static/uploads/**/.gitkeep
+
+# Node and Vite caches
+node_modules/
+.vite/
+
+# Local SQL editor scratch queries
+supabase/snippets/

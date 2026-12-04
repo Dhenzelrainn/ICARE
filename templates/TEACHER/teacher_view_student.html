@@ -1,59 +1,24 @@
 {% extends "TEACHER/teacher_Base.html" %}
+{% block title %}Student Details | iCare Daycare{% endblock %}
 {% block content %}
-<div class="container mt-4 mb-5">
-  <div class="d-flex justify-content-between align-items-center mb-4">
-    <h3 class="fw-bold">Student Informations</h3>
-    <a href="{{ url_for('teacher_Students') }}" class="btn btn-secondary">← Back to Student Management</a>
+<main class="container mt-4 mb-5">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <h1 class="h3 fw-bold mb-0">Student details</h1>
+    <a href="{{ url_for('teacher_Students') }}" class="btn btn-secondary btn-lg">
+      Back to assigned students
+    </a>
   </div>
 
-  <!-- CHILD INFORMATION -->
-  <div class="card mb-4">
-    <div class="card-header bg-primary text-white">Child Information</div>
+  <section class="card" aria-labelledby="student-name">
     <div class="card-body">
-      <p><strong>Name:</strong> {{ enroll.first_name }} {{ enroll.middle_name }} {{ enroll.last_name }}</p>
-      <p><strong>Nickname:</strong> {{ enroll.nickname }}</p>
-      <p><strong>Birthday:</strong> {{ enroll.birthday }}</p>
-      <p><strong>Age:</strong> {{ enroll.age }}</p>
-      <p><strong>Gender:</strong> {{ enroll.gender }}</p>
+      <h2 id="student-name" class="h4 fw-bold">
+        {{ enroll.first_name }} {{ enroll.last_name }}
+      </h2>
+      <p class="mb-0">
+        <strong>Record created:</strong>
+        {{ enroll.created_at|datefmt('%B %d, %Y') }}
+      </p>
     </div>
-  </div>
-
-  <!-- MOTHER INFORMATION -->
-  <div class="card mb-4">
-    <div class="card-header bg-info text-white">Mother's Information</div>
-    <div class="card-body">
-      <p><strong>Name:</strong> {{ enroll.mother_first_name }} {{ enroll.mother_middle_name }} {{ enroll.mother_last_name }}</p>
-      <p><strong>Occupation:</strong> {{ enroll.mother_occupation }}</p>
-      <p><strong>Contact:</strong> {{ enroll.mother_contact }}</p>
-      <p><strong>Education:</strong> {{ enroll.mother_education }}</p>
-      <p><strong>School:</strong> {{ enroll.mother_school }}</p>
-      <p><strong>Year Graduated:</strong> {{ enroll.mother_year_graduated }}</p>
-    </div>
-  </div>
-
-  <!-- FATHER INFORMATION -->
-  <div class="card mb-4">
-    <div class="card-header bg-success text-white">Father's Information</div>
-    <div class="card-body">
-      <p><strong>Name:</strong> {{ enroll.father_first_name }} {{ enroll.father_middle_name }} {{ enroll.father_last_name }}</p>
-      <p><strong>Occupation:</strong> {{ enroll.father_occupation }}</p>
-      <p><strong>Contact:</strong> {{ enroll.father_contact }}</p>
-      <p><strong>Education:</strong> {{ enroll.father_education }}</p>
-      <p><strong>School:</strong> {{ enroll.father_school }}</p>
-      <p><strong>Year Graduated:</strong> {{ enroll.father_year_graduated }}</p>
-    </div>
-  </div>
-
-  <!-- GUARDIAN INFORMATION -->
-  {% if enroll.guardian_first_name %}
-  <div class="card mb-4">
-    <div class="card-header bg-secondary text-white">Guardian Information</div>
-    <div class="card-body">
-      <p><strong>Name:</strong> {{ enroll.guardian_first_name }} {{ enroll.guardian_middle_name }} {{ enroll.guardian_last_name }}</p>
-      <p><strong>Occupation:</strong> {{ enroll.guardian_occupation }}</p>
-      <p><strong>Contact:</strong> {{ enroll.guardian_contact }}</p>
-    </div>
-  </div>
-  {% endif %}
-</div>
+  </section>
+</main>
 {% endblock %}

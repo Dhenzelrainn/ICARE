@@ -1,0 +1,62 @@
+.teacher-dashboard-page {
+  width: min(100%, var(--content-width));
+}
+
+.teacher-dashboard-summary,
+.teacher-dashboard-information__section {
+  padding: var(--space-4);
+}
+
+.teacher-dashboard-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.teacher-dashboard-summary h2,
+.teacher-dashboard-information h2,
+.teacher-dashboard-actions h2 {
+  margin: 0;
+  font-size: var(--font-size-lg);
+}
+
+.teacher-dashboard-summary__count {
+  margin: var(--space-2) 0 0;
+  color: var(--color-ink);
+  font-size: var(--font-size-lg);
+  font-weight: 700;
+}
+
+.teacher-dashboard-summary > p {
+  margin: 0;
+}
+
+.teacher-dashboard-information {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin-bottom: var(--space-6);
+}
+
+.teacher-dashboard-information__section p {
+  margin: var(--space-3) 0 0;
+}
+
+.teacher-dashboard-actions nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+@media (max-width: 48rem) {
+  .teacher-dashboard-information {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .teacher-dashboard-actions nav {
+    display: grid;
+  }
+}

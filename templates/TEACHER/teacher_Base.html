@@ -2,11 +2,19 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>Teacher Panel | iCare Daycare</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Teacher Panel | iCare Daycare{% endblock %}</title>
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%201%201'/%3E"
+  >
 
   <!-- Bootstrap -->
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet" />
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons/font/bootstrap-icons.css" rel="stylesheet" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/fonts.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
 
   <style>
     /* ========== GENERAL LAYOUT ========== */
@@ -25,12 +33,19 @@
       position: fixed;
       top: 0;
       left: 0;
-      transition: all 0.3s ease;
+      transition: transform 0.3s ease, visibility 0s linear 0.3s;
       z-index: 1050;
+      visibility: visible;
     }
-    .sidebar.hidden { transform: translateX(-260px); }
+    .sidebar.hidden {
+      transform: translateX(-260px);
+      visibility: hidden;
+    }
+    .sidebar:not(.hidden) {
+      transition-delay: 0s;
+    }
 
-    .sidebar h4 {
+    .sidebar .sidebar-title {
       text-align: center;
       margin-bottom: 15px;
     }
@@ -44,6 +59,19 @@
     }
     .sidebar a:hover { background-color: #0056b3; }
     .sidebar .active { background-color: #002752; }
+    .sidebar .logout-button {
+      color: white;
+      background: transparent;
+      border: 0;
+      width: 100%;
+      text-align: left;
+      padding: 12px 20px;
+      display: block;
+      font-family: inherit;
+      font-size: 15px;
+      cursor: pointer;
+    }
+    .sidebar .logout-button:hover { background-color: #0056b3; }
 
     /* ========== CONTENT AREA ========== */
     .content {
@@ -75,6 +103,8 @@
       font-size: 1.6rem;
       cursor: pointer;
       margin-left: 10px;
+      min-width: 44px;
+      min-height: 44px;
     }
 
     .floating-btn {
@@ -91,18 +121,28 @@
       z-index: 2000;
       display: none;
       box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+      min-width: 44px;
+      min-height: 44px;
+      align-items: center;
+      justify-content: center;
     }
     .floating-btn.show { display: block; }
 
     /* Responsive */
     @media (max-width: 768px) {
-      .sidebar { transform: translateX(-260px); }
-      .sidebar.show { transform: translateX(0); }
+      .sidebar {
+        transform: translateX(-260px);
+        visibility: hidden;
+      }
+      .sidebar.show {
+        transform: translateX(0);
+        visibility: visible;
+        transition-delay: 0s;
+      }
 
       .content {
         margin-left: 0 !important;
-        padding-left: 90px;
-        padding-top: 85px;
+        padding: 80px var(--space-6) var(--space-6);
       }
     }
 
@@ -135,54 +175,77 @@
     /* Additional shared theme colors */
     .card-header.active-header { background-color: #0d6efd !important; color: white !important; }
     .card-header.graduated-header { background-color: #0b5ed7 !important; color: white !important; }
-    .badge.badge-active { background-color: #0b5ed7 !important; color: white !important; }
-    .badge.badge-graduated { background-color: #0d6efd !important; color: white !important; }
     .btn-outline-primary { border-color: rgba(13,110,253,0.35); color: #0d6efd !important; }
     .table-hover tbody tr:hover td { background-color: rgba(13,110,253,0.03); }
   </style>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/legacy-overrides.css') }}">
 
 </head>
 
-<body>
+<body class="teacher-portal">
 
   <!-- Floating Hamburger -->
-  <button class="floating-btn" id="floatingToggle">
-    <i class="bi bi-list"></i>
+  <button
+    class="floating-btn"
+    id="floatingToggle"
+    type="button"
+    aria-label="Toggle sidebar"
+    aria-controls="sidebar"
+    aria-expanded="false"
+  >
+    <i class="bi bi-list" aria-hidden="true"></i>
   </button>
 
   <!-- SIDEBAR -->
-  <div class="sidebar" id="sidebar">
+  <aside class="sidebar" id="sidebar">
     <div class="d-flex align-items-center justify-content-between px-3 mb-2">
-      <h4 class="m-0">Teacher Panel</h4>
-      <button class="toggle-btn" id="toggleSidebar"><i class="bi bi-list"></i></button>
+      <p class="sidebar-title h4 m-0">Teacher Panel</p>
+      <button
+        class="toggle-btn"
+        id="toggleSidebar"
+        type="button"
+        aria-label="Toggle sidebar"
+        aria-controls="sidebar"
+        aria-expanded="true"
+      >
+        <i class="bi bi-list" aria-hidden="true"></i>
+      </button>
     </div>
     <hr class="m-0 mb-2" />
 
-    <a href="{{ url_for('teacherdashboard') }}" class="{% if request.endpoint == 'teacherdashboard' %}active{% endif %}">
-      <i class="bi bi-speedometer2"></i> Dashboard
-    </a>
-    <a href="{{ url_for('teacher_Students') }}" class="{% if request.endpoint == 'teacher_Students' %}active{% endif %}">
-      <i class="bi bi-mortarboard"></i> Students Management
-    </a>
-    <a href="{{ url_for('teacher_Reports') }}" class="{% if request.endpoint == 'teacher_Reports' %}active{% endif %}">
-      <i class="bi bi-journal-text"></i> Reports
-    </a>
-    <a href="{{ url_for('teacher_attendance_calendar') }}" class="{% if request.endpoint == 'teacher_attendance_calendar' %}active{% endif %}">
-      <i class="bi bi-folder-check"></i> Attendance
-    </a>
-    <a href="{{ url_for('teacher_Progress') }}" class="{% if request.endpoint == 'teacher_Progress' %}active{% endif %}">
-      <i class="bi bi-bar-chart-line"></i> Students Progress
-    </a>
-    <a href="{{ url_for('logout') }}" class="logout-btn">
-      <i class="bi bi-box-arrow-right"></i> Logout
-    </a>
-  </div>
+    <nav aria-label="Teacher navigation">
+      <a href="{{ url_for('teacherdashboard') }}" class="{% if request.endpoint == 'teacherdashboard' %}active{% endif %}">
+        <i class="bi bi-speedometer2" aria-hidden="true"></i> Dashboard
+      </a>
+      <a href="{{ url_for('teacher_Students') }}" class="{% if request.endpoint == 'teacher_Students' %}active{% endif %}">
+        <i class="bi bi-mortarboard" aria-hidden="true"></i> Students Management
+      </a>
+      <a href="{{ url_for('teacher_Reports') }}" class="{% if request.endpoint == 'teacher_Reports' %}active{% endif %}">
+        <i class="bi bi-journal-text" aria-hidden="true"></i> Reports
+      </a>
+      <a href="{{ url_for('teacher_attendance_calendar') }}" class="{% if request.endpoint == 'teacher_attendance_calendar' %}active{% endif %}">
+        <i class="bi bi-folder-check" aria-hidden="true"></i> Attendance
+      </a>
+      <a href="{{ url_for('teacher_Progress') }}" class="{% if request.endpoint == 'teacher_Progress' %}active{% endif %}">
+        <i class="bi bi-bar-chart-line" aria-hidden="true"></i> Students Progress
+      </a>
+      <form action="{{ url_for('logout') }}" method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="logout-button">
+          <i class="bi bi-box-arrow-right" aria-hidden="true"></i> Logout
+        </button>
+      </form>
+    </nav>
+  </aside>
 
   <!-- CONTENT -->
   <div class="content" id="content">
-    <nav class="navbar-custom">
-      <span class="me-3">👤 {{ session.get('username', 'Teacher') }}</span>
-    </nav>
+    <header class="navbar-custom">
+      <span class="me-3">
+        <i class="bi bi-person me-1" aria-hidden="true"></i>
+        {{ session.get('username', 'Teacher') }}
+      </span>
+    </header>
 
     <div class="mt-3">
       {% with messages = get_flashed_messages(with_categories=true) %}
@@ -209,18 +272,38 @@
     const content = document.getElementById("content");
     const toggleBtn = document.getElementById("toggleSidebar");
     const floatingBtn = document.getElementById("floatingToggle");
+    const mobileNavigation = window.matchMedia("(max-width: 768px)");
 
     function toggleSidebar() {
-      sidebar.classList.toggle("hidden");
-      content.classList.toggle("expanded");
-
-      if (sidebar.classList.contains("hidden")) {
-        floatingBtn.classList.add("show");
+      let isExpanded;
+      if (mobileNavigation.matches) {
+        isExpanded = sidebar.classList.toggle("show");
+        floatingBtn.classList.toggle("show", !isExpanded);
       } else {
-        floatingBtn.classList.remove("show");
+        const isHidden = sidebar.classList.toggle("hidden");
+        content.classList.toggle("expanded", isHidden);
+        floatingBtn.classList.toggle("show", isHidden);
+        isExpanded = !isHidden;
       }
+
+      sidebar.inert = !isExpanded;
+      toggleBtn.setAttribute("aria-expanded", String(isExpanded));
+      floatingBtn.setAttribute("aria-expanded", String(isExpanded));
+      (isExpanded ? toggleBtn : floatingBtn).focus();
     }
 
+    function syncSidebarToViewport() {
+      const isExpanded = !mobileNavigation.matches;
+      sidebar.classList.remove("hidden", "show");
+      content.classList.remove("expanded");
+      sidebar.inert = !isExpanded;
+      floatingBtn.classList.toggle("show", !isExpanded);
+      toggleBtn.setAttribute("aria-expanded", String(isExpanded));
+      floatingBtn.setAttribute("aria-expanded", String(isExpanded));
+    }
+
+    syncSidebarToViewport();
+    mobileNavigation.addEventListener("change", syncSidebarToViewport);
     toggleBtn.addEventListener("click", toggleSidebar);
     floatingBtn.addEventListener("click", toggleSidebar);
   </script>

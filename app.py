@@ -1,21 +1,67 @@
-from flask import Flask, render_template, request, redirect, url_for, session, flash, jsonify, current_app
+from flask import Flask, render_template, request, redirect, url_for, session, flash, get_flashed_messages, jsonify, current_app, send_from_directory
+from markupsafe import escape
 from werkzeug.security import generate_password_hash, check_password_hash
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from flask import Blueprint
 teacher_bp = Blueprint('teacher', __name__)
 from flask_login import login_required, current_user
 from flask import abort
-import os, json, re
+import os, json, re, tempfile
 from dotenv import load_dotenv
 from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
 from werkzeug.utils import secure_filename
 import calendar
-import supabase
-from supabase import create_client, Client
 from flask import g
+from uuid import UUID
+from zoneinfo import ZoneInfo
 import httpx
 import time
 from datetime import datetime
+from flask_session import Session as ServerSideSession
+from flask_limiter import Limiter
+from flask_limiter.util import get_remote_address
+from core.app_config import RuntimeSettings
+from core.auth import (
+    DATABASE_UNAVAILABLE_BODY,
+    ROLE_HOME_ENDPOINTS,
+    AuthenticationExpired,
+    AuthenticationRejected,
+    IcareUser,
+    SupabaseAuthProvider,
+    authorize_request,
+    issue_csrf_token,
+    validate_csrf_token,
+)
+from shared.announcements.routes import register_announcement_routes
+from shared.announcements.store import AnnouncementStore
+from shared.learning_games import register_legacy_game_routes
+from shared.help_feedback.routes import register_help_feedback_routes
+from shared.help_feedback.store import HelpFeedbackStore
+from roles.superadmin.activity.portal_activity import (
+    ActivityStore,
+    ActivityUnavailable,
+    register_activity_routes,
+)
+from roles.superadmin.messages.events import SuperAdminMessageEventBroker
+from roles.superadmin.messages.routes import register_superadmin_message_routes
+from roles.superadmin.messages.store import SuperAdminMessageStore
+from roles.superadmin.notifications import (
+    SuperAdminNotificationsStore,
+    register_superadmin_notifications_routes,
+)
+from roles.superadmin.settings.audit_retention import (
+    SettingsAuditStore,
+    is_settings_audit_api_path,
+    log_settings_audit_security_attempt,
+    register_settings_audit_routes,
+)
+from roles.superadmin.settings.general import (
+    register_superadmin_general_settings_routes,
+)
+from roles.superadmin.settings.notifications import (
+    SuperAdminNotificationPreferenceStore,
+    register_superadmin_notification_settings_routes,
+)
 
 load_dotenv()
 
@@ -29,17 +75,585 @@ def to_date(date_str):
 # FLASK CONFIG
 # -------------------------------
 app = Flask(__name__)
-app.secret_key = 'your_secret_key'  # change to env var in production
+_runtime_settings = RuntimeSettings.from_environment()
+app.config.update(_runtime_settings.flask_config)
+app.config.setdefault(
+    "FRONTEND_DIST_DIR",
+    os.path.join(app.root_path, "frontend", "dist"),
+)
+app.config.setdefault(
+    "VITE_DEV_SERVER_ORIGIN",
+    "http://127.0.0.1:5173",
+)
+app.extensions["icare_runtime_settings"] = _runtime_settings
+
+app.config.setdefault(
+    "AUTH_LOGIN_ENABLED",
+    _runtime_settings.supabase_configured,
+)
+app.config.setdefault("SESSION_TYPE", "redis" if _runtime_settings.redis_url else "filesystem")
+app.config.setdefault("SESSION_USE_SIGNER", True)
+app.config.setdefault("SESSION_PERMANENT", False)
+app.config.setdefault("SESSION_KEY_PREFIX", "icare:")
+app.config.setdefault(
+    "SESSION_FILE_DIR",
+    os.path.join(tempfile.gettempdir(), "icare-flask-session"),
+)
+app.permanent_session_lifetime = timedelta(hours=12)
+
+if _runtime_settings.redis_url:
+    import redis
+
+    app.config["SESSION_REDIS"] = redis.from_url(_runtime_settings.redis_url)
+    app.extensions["icare_superadmin_message_event_broker"] = (
+        SuperAdminMessageEventBroker(app.config["SESSION_REDIS"])
+    )
+ServerSideSession(app)
+
+limiter = Limiter(
+    get_remote_address,
+    app=app,
+    storage_uri=_runtime_settings.redis_url or "memory://",
+    default_limits=[],
+)
+
+_auth_provider = None
+if _runtime_settings.supabase_configured:
+    _auth_provider = SupabaseAuthProvider(_runtime_settings)
+app.extensions["icare_auth_provider"] = _auth_provider
+if _runtime_settings.supabase_configured and os.getenv("ICARE_ACTIVITY_LOG_ENABLED") == "1":
+    app.extensions["icare_activity_store"] = ActivityStore(_runtime_settings)
+if _runtime_settings.supabase_configured:
+    app.extensions["icare_announcement_store"] = AnnouncementStore(
+        _runtime_settings
+    )
+    app.extensions["icare_settings_audit_store"] = SettingsAuditStore(
+        _runtime_settings
+    )
+    app.extensions["icare_superadmin_notification_preference_store"] = (
+        SuperAdminNotificationPreferenceStore(_runtime_settings)
+    )
+    app.extensions["icare_superadmin_notifications_store"] = (
+        SuperAdminNotificationsStore(_runtime_settings)
+    )
+    app.extensions["icare_help_feedback_store"] = HelpFeedbackStore(
+        _runtime_settings
+    )
+    app.extensions["icare_superadmin_message_store"] = (
+        SuperAdminMessageStore(
+            _runtime_settings,
+            event_publisher=app.extensions.get(
+                "icare_superadmin_message_event_broker"
+            ),
+        )
+    )
+
+
+def _database_unavailable():
+    return DATABASE_UNAVAILABLE_BODY, 503
+
+
+ADMIN_STUDENT_COLUMNS = "id,first_name,last_name,created_at"
+ADMIN_STUDENT_READ_PAGE_SIZE = 500
+TEACHER_READ_PAGE_SIZE = 200
+TEACHER_STUDENT_COLUMNS = "id,first_name,last_name,created_at"
+STUDENT_DASHBOARD_COLUMNS = "first_name,last_name"
+
+
+def _admin_shell_context():
+    username = current_user.username
+    return {
+        "admin": {
+            "first_name": username,
+            "surname": "",
+            "username": username,
+        },
+        "details": {"profile_image": None},
+    }
+
+
+def _admin_read_unavailable(message, status=503):
+    return (
+        render_template(
+            "ADMIN/admin_read_unavailable.html",
+            unavailable_message=message,
+            **_admin_shell_context(),
+        ),
+        status,
+    )
+
+
+def _load_admin_student_records(student_id=None):
+    daycare_id = current_user.daycare_id
+    provider = current_app.extensions.get("icare_auth_provider")
+    access_token = session.get("access_token")
+    if (
+        not isinstance(daycare_id, str)
+        or not daycare_id
+        or provider is None
+        or not isinstance(access_token, str)
+        or not access_token
+    ):
+        return None
+
+    try:
+        client = provider.create_user_scoped_client(access_token)
+        records = []
+        offset = 0
+        while True:
+            query = (
+                client.table("students")
+                .select(ADMIN_STUDENT_COLUMNS)
+                .eq("daycare_id", daycare_id)
+            )
+            if student_id is not None:
+                query = query.eq("id", str(student_id))
+            query = (
+                query
+                .order("last_name")
+                .order("first_name")
+                .order("id")
+                .range(offset, offset + ADMIN_STUDENT_READ_PAGE_SIZE - 1)
+            )
+            response = query.execute()
+            batch = getattr(response, "data", None)
+            if (
+                not isinstance(batch, list)
+                or len(batch) > ADMIN_STUDENT_READ_PAGE_SIZE
+            ):
+                return None
+
+            for row in batch:
+                if not isinstance(row, dict):
+                    return None
+                record_id = row.get("id")
+                first_name = row.get("first_name")
+                last_name = row.get("last_name")
+                created_at = row.get("created_at")
+                try:
+                    UUID(record_id)
+                except (TypeError, ValueError, AttributeError):
+                    return None
+                if not all(
+                    isinstance(value, str) and value.strip()
+                    for value in (first_name, last_name, created_at)
+                ):
+                    return None
+                records.append({
+                    "id": record_id,
+                    "first_name": first_name,
+                    "last_name": last_name,
+                    "created_at": created_at,
+                })
+
+            if student_id is not None or len(batch) < ADMIN_STUDENT_READ_PAGE_SIZE:
+                return records
+            offset += ADMIN_STUDENT_READ_PAGE_SIZE
+    except Exception:
+        return None
+
+
+def _teacher_user_scoped_client():
+    provider = current_app.extensions.get("icare_auth_provider")
+    access_token = session.get("access_token")
+    if (
+        not current_user.is_authenticated
+        or current_user.role != "Teacher"
+        or not isinstance(current_user.id, str)
+        or not isinstance(current_user.daycare_id, str)
+        or not isinstance(access_token, str)
+        or not access_token
+        or provider is None
+    ):
+        return None
+    return provider.create_user_scoped_client(access_token)
+
+
+def _teacher_select_rows(
+    client,
+    table_name,
+    columns,
+    *,
+    filters=(),
+    in_filter=None,
+    order_by=("id",),
+):
+    rows = []
+    offset = 0
+    while True:
+        query = client.table(table_name).select(columns)
+        for operator, column, value in filters:
+            query = getattr(query, operator)(column, value)
+        if in_filter is not None:
+            column, values = in_filter
+            query = query.in_(column, values)
+        for column in order_by:
+            query = query.order(column)
+        response = query.range(
+            offset,
+            offset + TEACHER_READ_PAGE_SIZE - 1,
+        ).execute()
+        batch = getattr(response, "data", None)
+        if (
+            not isinstance(batch, list)
+            or len(batch) > TEACHER_READ_PAGE_SIZE
+            or any(not isinstance(row, dict) for row in batch)
+        ):
+            return None
+        rows.extend(batch)
+        if len(batch) < TEACHER_READ_PAGE_SIZE:
+            return rows
+        offset += TEACHER_READ_PAGE_SIZE
+
+
+def _teacher_daycare_today(client):
+    daycare_id = current_user.daycare_id
+    try:
+        UUID(daycare_id)
+    except (TypeError, ValueError, AttributeError):
+        return None
+
+    daycares = _teacher_select_rows(
+        client,
+        "daycares",
+        "id,timezone_name",
+        filters=(("eq", "id", daycare_id),),
+    )
+    if (
+        daycares is None
+        or len(daycares) != 1
+        or daycares[0].get("id") != daycare_id
+        or not isinstance(daycares[0].get("timezone_name"), str)
+    ):
+        return None
+    try:
+        return datetime.now(ZoneInfo(daycares[0]["timezone_name"])).date()
+    except Exception:
+        return None
+
+
+def _teacher_active_roster(client, selected_date):
+    selected_date_text = selected_date.isoformat()
+    assignments = _teacher_select_rows(
+        client,
+        "teacher_batch_assignments",
+        "batch_id,starts_on,ends_on",
+        filters=(
+            ("eq", "teacher_profile_id", current_user.id),
+            ("eq", "daycare_id", current_user.daycare_id),
+            ("lte", "starts_on", selected_date_text),
+            ("gte", "ends_on", selected_date_text),
+        ),
+    )
+    if assignments is None:
+        return None
+
+    batch_ids = set()
+    for assignment in assignments:
+        batch_id = assignment.get("batch_id")
+        starts_on = assignment.get("starts_on")
+        ends_on = assignment.get("ends_on")
+        try:
+            UUID(batch_id)
+            assignment_start = date.fromisoformat(starts_on)
+            assignment_end = date.fromisoformat(ends_on)
+        except (TypeError, ValueError, AttributeError):
+            return None
+        if assignment_start > selected_date or assignment_end < selected_date:
+            return None
+        batch_ids.add(batch_id)
+    if not batch_ids:
+        return []
+
+    placements = _teacher_select_rows(
+        client,
+        "student_batch_placements",
+        "id,student_id,batch_id,starts_on,ends_on",
+        filters=(("eq", "daycare_id", current_user.daycare_id),),
+        in_filter=("batch_id", sorted(batch_ids)),
+    )
+    if placements is None:
+        return None
+
+    placement_ids_by_student = {}
+    for placement in placements:
+        placement_id = placement.get("id")
+        student_id = placement.get("student_id")
+        batch_id = placement.get("batch_id")
+        starts_on = placement.get("starts_on")
+        ends_on = placement.get("ends_on")
+        try:
+            UUID(placement_id)
+            UUID(student_id)
+            placement_start = date.fromisoformat(starts_on)
+            placement_end = (
+                date.fromisoformat(ends_on) if ends_on is not None else None
+            )
+        except (TypeError, ValueError, AttributeError):
+            return None
+        if (
+            batch_id not in batch_ids
+            or placement_start > selected_date
+            or (
+                placement_end is not None
+                and placement_end < selected_date
+            )
+        ):
+            continue
+        placement_ids_by_student.setdefault(student_id, []).append(placement_id)
+    if not placement_ids_by_student:
+        return []
+
+    students = _teacher_select_rows(
+        client,
+        "students",
+        TEACHER_STUDENT_COLUMNS,
+        filters=(("eq", "daycare_id", current_user.daycare_id),),
+        in_filter=("id", sorted(placement_ids_by_student)),
+        order_by=("last_name", "first_name", "id"),
+    )
+    if students is None:
+        return None
+
+    roster = []
+    for student in students:
+        student_id = student.get("id")
+        first_name = student.get("first_name")
+        last_name = student.get("last_name")
+        created_at = student.get("created_at")
+        try:
+            UUID(student_id)
+        except (TypeError, ValueError, AttributeError):
+            return None
+        if (
+            student_id not in placement_ids_by_student
+            or not all(
+                isinstance(value, str) and value.strip()
+                for value in (first_name, last_name, created_at)
+            )
+        ):
+            return None
+        roster.append({
+            "id": student_id,
+            "first_name": first_name,
+            "last_name": last_name,
+            "created_at": created_at,
+            "placement_ids": placement_ids_by_student[student_id],
+        })
+    return roster
+
+
+def _teacher_attendance_for_date(client, selected_date, roster):
+    placement_to_student = {}
+    for student in roster:
+        for placement_id in student["placement_ids"]:
+            placement_to_student[placement_id] = student
+    placement_ids = sorted(placement_to_student)
+    if not placement_ids:
+        return [], roster
+
+    records = _teacher_select_rows(
+        client,
+        "attendance_records",
+        "id,placement_id,attendance_date,status,recorded_at",
+        filters=(
+            ("eq", "daycare_id", current_user.daycare_id),
+            ("eq", "attendance_date", selected_date.isoformat()),
+        ),
+        in_filter=("placement_id", placement_ids),
+        order_by=("recorded_at", "id"),
+    )
+    if records is None:
+        return None
+
+    saved_attendance = []
+    statuses_by_student = {}
+    for record in records:
+        record_id = record.get("id")
+        placement_id = record.get("placement_id")
+        attendance_date = record.get("attendance_date")
+        status = record.get("status")
+        recorded_at = record.get("recorded_at")
+        try:
+            UUID(record_id)
+            UUID(placement_id)
+        except (TypeError, ValueError, AttributeError):
+            return None
+        if (
+            placement_id not in placement_to_student
+            or attendance_date != selected_date.isoformat()
+            or status not in {"Present", "Absent"}
+            or not isinstance(recorded_at, str)
+            or not recorded_at.strip()
+        ):
+            return None
+
+        student = placement_to_student[placement_id]
+        saved_attendance.append({
+            "id": record_id,
+            "placement_id": placement_id,
+            "attendance_date": attendance_date,
+            "status": status,
+            "recorded_at": recorded_at,
+            "student": {
+                "first_name": student["first_name"],
+                "last_name": student["last_name"],
+            },
+        })
+        statuses_by_student.setdefault(student["id"], set()).add(status)
+
+    for student in roster:
+        statuses = sorted(statuses_by_student.get(student["id"], set()))
+        student["attendance_status"] = (
+            ", ".join(statuses) if statuses else "Not recorded"
+        )
+    return saved_attendance, roster
+
+
+def _teacher_student_record(client, student_id):
+    records = _teacher_select_rows(
+        client,
+        "students",
+        TEACHER_STUDENT_COLUMNS,
+        filters=(
+            ("eq", "id", student_id),
+            ("eq", "daycare_id", current_user.daycare_id),
+        ),
+    )
+    if records is None:
+        return None
+    if not records:
+        return []
+    if len(records) != 1:
+        return None
+
+    record = records[0]
+    if (
+        record.get("id") != student_id
+        or not all(
+            isinstance(record.get(column), str)
+            and record[column].strip()
+            for column in ("first_name", "last_name", "created_at")
+        )
+    ):
+        return None
+    return record
+
+
+def _teacher_shell_context():
+    username = current_user.username
+    return {
+        "teacher": {
+            "first_name": username,
+            "middle_name": "",
+            "surname": "",
+            "username": username,
+            "position": "Teacher",
+            "profile_image": None,
+        },
+    }
+
+
+def _teacher_read_unavailable(message, status=503):
+    if current_app.config.get("APP_ENV") == "development":
+        return _react_page_response(
+            "Page unavailable | Teacher | iCare Daycare",
+            preview_data={
+                "page": "teacher-unavailable",
+                "message": message,
+            },
+            body_class="teacher-portal role-shell",
+            status=status,
+        )
+
+    return (
+        render_template(
+            "TEACHER/teacher_read_unavailable.html",
+            unavailable_message=message,
+            **_teacher_shell_context(),
+        ),
+        status,
+    )
+
+
+@app.after_request
+def add_security_headers(response):
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = (
+        "camera=(), geolocation=(), microphone=()"
+    )
+    font_sources = "'self' data: https://cdn.jsdelivr.net"
+    style_sources = "'self' 'unsafe-inline' https://cdn.jsdelivr.net"
+    script_sources = "'self' 'unsafe-inline' https://cdn.jsdelivr.net"
+    connect_sources = "'self'"
+    react_page_endpoints = {
+        "login",
+        "admin_dashboard",
+        "admin_activities",
+        "admin_profile",
+        "admin_students",
+        "view_admin_student",
+        "view_student",
+        "super_admin_dashboard",
+        "super_admin_admin_registration",
+        "superadmins_admins",
+        "superadmin_archived_admins",
+        "superadmin_teachers",
+        "superadmin_archived_teachers",
+        "superadmin_view_admin",
+        "superadmin_view_teacher",
+        "superadmin_students",
+        "superadmin_students_archived",
+        "superadmin_view_student",
+        "superadmin_gamified",
+    }
+    is_react_page = request.endpoint in react_page_endpoints or getattr(
+        g,
+        "is_react_page_response",
+        False,
+    )
+    if request.path.startswith("/super_admin/") and not is_react_page:
+        font_sources += " https://fonts.gstatic.com"
+        style_sources += " https://fonts.googleapis.com"
+    if is_react_page:
+        font_sources = "'self' data:"
+        style_sources = "'self' 'unsafe-inline'"
+        script_sources = "'self'"
+    if is_react_page and current_app.config["APP_ENV"] != "production":
+        vite_origin = current_app.config["VITE_DEV_SERVER_ORIGIN"].rstrip("/")
+        vite_websocket_origin = vite_origin.replace(
+            "http://", "ws://", 1
+        ).replace("https://", "wss://", 1)
+        script_sources += f" {vite_origin}"
+        connect_sources += f" {vite_origin} {vite_websocket_origin}"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; "
+        "base-uri 'self'; "
+        "object-src 'none'; "
+        "frame-ancestors 'none'; "
+        "form-action 'self'; "
+        "img-src 'self' data: blob:; "
+        f"font-src {font_sources}; "
+        f"style-src {style_sources}; "
+        f"script-src {script_sources}; "
+        f"connect-src {connect_sources}"
+    )
+    if current_app.config["APP_ENV"] == "production":
+        response.headers["Strict-Transport-Security"] = "max-age=31536000"
+    return response
 
 # 🔐 Login Manager Setup
 login_manager = LoginManager()
 login_manager.init_app(app)
 login_manager.login_view = 'login'
+login_manager.login_message_category = 'error'
 
 @app.template_filter('datefmt')
 def datefmt(value, fmt="%B %d, %Y"):
     """
-    Safely format dates coming from Supabase.
+    Safely format dates coming from API responses.
     Handles strings like '2024-01-10', datetime objects,
     and returns them without raising Jinja errors.
     """
@@ -57,18 +671,11 @@ def datefmt(value, fmt="%B %d, %Y"):
     except:
         return value  # fallback
 
-SUPABASE_URL = "https://gmptvmnzjumkpfysbslm.supabase.co"
-SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdtcHR2bW56anVta3BmeXNic2xtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcyMDQxMzYsImV4cCI6MjA5Mjc4MDEzNn0.I4o-rND2QeoSyga9o6CROb6RoSM_QXZL7b1NLBfoMj4"
 
-supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
 
-supabase: Client = create_client(
-    SUPABASE_URL,
-    SUPABASE_KEY
-)
 
 # -------------------------------
-# DATABASE CONFIG
+# UPLOAD CONFIGURATION
 # -------------------------------
 basedir = os.path.abspath(os.path.dirname(__file__))
 
@@ -93,15 +700,6 @@ os.makedirs(TEACHER_UPLOAD_FOLDER, exist_ok=True)
 app.config["TEACHER_UPLOAD_FOLDER"] = os.path.join(app.root_path, "static/uploads/teacher_profiles")
 
 
-login_manager = LoginManager()
-login_manager.init_app(app)
-login_manager.login_view = 'login'
-
-
-
-
-
-
 
 
 
@@ -109,122 +707,8 @@ login_manager.login_view = 'login'
 
 
 # -------------------------------
-# DATABASE INIT + STATIC SUPERADMIN
-# -------------------------------
-def init_superadmin():
-    """Ensure a default SuperAdmin exists in Supabase."""
-    # Check if SuperAdmin exists
-    existing = supabase.table("users") \
-    .select("*") \
-    .eq("role", "SuperAdmin") \
-    .execute()
-
-    existing = existing.data[0] if existing.data else None
 
 
-    if existing:
-        print("⚠ SuperAdmin already exists.")
-        return
-
-    # Create SuperAdmin
-    hashed_pw = generate_password_hash('superadmin123')
-
-    res = supabase.table("users").insert({
-        "first_name": "System",
-        "middle_name": "",
-        "surname": "Admin",
-        "age": 30,
-        "address": "N/A",
-        "username": "superadmin",
-        "password": hashed_pw,
-        "role": "SuperAdmin"
-    }).execute()
-
-    print("✅ SuperAdmin created (username=superadmin  password=superadmin123)")
-
-
-
-def init_sections():
-    """Ensure default sections exist and safely link AdminStudent rows."""
-    default_sections = ["A", "B"]
-
-    # 1) Make sure default sections exist
-    for name in default_sections:
-        try:
-            check_res = supabase.table("section") \
-                .select("id") \
-                .eq("name", name) \
-                .execute()
-
-            existing_sections = check_res.data or []
-
-            if not existing_sections:
-                supabase.table("section").insert({
-                    "name": name
-                }).execute()
-                print(f"✅ Created section {name}")
-
-        except Exception as e:
-            print(f"⚠ Failed checking/creating section {name}: {e}")
-
-    # 2) Fetch students without section_id
-    try:
-        students_res = supabase.table("admin_student") \
-            .select("*") \
-            .is_("section_id", None) \
-            .execute()
-
-        students = students_res.data or []
-
-    except Exception as e:
-        print(f"⚠ Failed loading admin_student rows: {e}")
-        return
-
-    if not students:
-        print("✅ No AdminStudent rows need section linking.")
-        return
-
-    linked_count = 0
-
-    # 3) Link each student to matching section
-    for s in students:
-        section_name = (s.get("section") or "").strip()
-
-        if not section_name:
-            continue
-
-        try:
-            # Use execute() instead of maybe_single() to avoid NoneType crashes
-            sec_res = supabase.table("section") \
-                .select("*") \
-                .eq("name", section_name) \
-                .execute()
-
-            sections = sec_res.data or []
-
-            # If section does not exist, create it
-            if not sections:
-                created_res = supabase.table("section").insert({
-                    "name": section_name
-                }).execute()
-
-                sec = created_res.data[0] if created_res.data else None
-            else:
-                sec = sections[0]
-
-            if not sec:
-                continue
-
-            supabase.table("admin_student").update({
-                "section_id": sec["id"]
-            }).eq("id", s["id"]).execute()
-
-            linked_count += 1
-
-        except Exception as e:
-            print(f"⚠ Failed linking student id={s.get('id')} to section '{section_name}': {e}")
-
-    print(f"✅ Linked {linked_count} AdminStudent rows to section_id.")
 
 
 
@@ -232,704 +716,544 @@ def init_sections():
 # -------------------------------
 # HELPERS & DECORATORS
 # -------------------------------
-def superadmin_required(fn):
-    from functools import wraps
-    @wraps(fn)
-    def wrapper(*args, **kwargs):
-        if session.get('role') != 'SuperAdmin':
-            return "Unauthorized", 403
-        return fn(*args, **kwargs)
-    return wrapper
+# Route authorization is enforced centrally by auth.authorize_request (AUTH-06).
+# The former superadmin_required/admin_required decorators trusted the session
+# role and a stale 'user_id' key; the profile-backed route matrix replaces them.
 
-
-def admin_required(fn):
-    from functools import wraps
-    @wraps(fn)
-    def wrapper(*args, **kwargs):
-        if 'user_id' not in session:
-            return redirect(url_for('login'))
-        if session.get('role') != 'Admin':
-            return "Unauthorized", 403
-        return fn(*args, **kwargs)
-    return wrapper
-
-init_superadmin()
-init_sections()
 
 # -------------------------------
-# AUTH: LOGIN / SIGNUP
+# AUTH: LOGIN / LOGOUT
 # -------------------------------
-from flask_login import login_user
+@app.context_processor
+def inject_csrf_token():
+    return {"csrf_token": issue_csrf_token}
+
+
+@app.before_request
+def refresh_authenticated_identity():
+    if request.endpoint in {"static", "login", "logout"}:
+        return
+    if session.get("_user_id"):
+        current_user.is_authenticated
+
+
+@app.before_request
+def enforce_route_authorization():
+    rule = request.url_rule.rule if request.url_rule else request.path
+    response = authorize_request(request.endpoint, rule, request.method)
+    if is_settings_audit_api_path(request.path) and response is not None:
+        status = (
+            response[1]
+            if isinstance(response, tuple) and len(response) > 1
+            else getattr(response, "status_code", None)
+        )
+        if status in {401, 403}:
+            log_settings_audit_security_attempt("unauthorized")
+    return response
+
+
+def _record_rejected_activity_session(identifier, user_id, reason):
+    store = current_app.extensions.get("icare_activity_store")
+    if not identifier or not user_id or store is None:
+        return
+    try:
+        store.close_session(
+            identifier,
+            user_id,
+            remote=False,
+            reason=reason,
+        )
+    except ActivityUnavailable:
+        current_app.logger.warning("Could not record an ended portal session")
+
 
 @login_manager.user_loader
 def load_user(user_id):
+    if not current_app.config.get("AUTH_LOGIN_ENABLED", False):
+        session.clear()
+        return None
 
-    # -------------------------
-    # TRY LOADING TEACHER USER
-    # -------------------------
-    teacher_res = supabase.table("teachers") \
-        .select("*") \
-        .eq("id", user_id) \
-        .maybe_single() \
-        .execute()
+    provider = current_app.extensions.get("icare_auth_provider")
+    access_token = session.get("access_token")
+    refresh_token = session.get("refresh_token")
+    if not provider or not access_token or not refresh_token:
+        session.clear()
+        return None
 
-    # Check response AND data exists
-    if teacher_res and teacher_res.data:
-        user = teacher_res.data
-        user["_is_teacher"] = True
-        return type("TeacherUser", (UserMixin,), user)()
+    try:
+        result = provider.validate_session(
+            access_token,
+            refresh_token,
+            user_id,
+        )
+    except AuthenticationExpired:
+        _record_rejected_activity_session(
+            session.get("activity_session_id"),
+            user_id,
+            "session_expired",
+        )
+        session.clear()
+        return None
+    except AuthenticationRejected:
+        _record_rejected_activity_session(
+            session.get("activity_session_id"),
+            user_id,
+            "unknown",
+        )
+        session.clear()
+        return None
 
-    # -------------------------
-    # TRY LOADING NORMAL USER
-    # -------------------------
-    user_res = supabase.table("users") \
-        .select("*") \
-        .eq("id", user_id) \
-        .maybe_single() \
-        .execute()
+    activity_session = session.get("activity_session_id")
+    if activity_session and request.endpoint != "logout":
+        store = current_app.extensions.get("icare_activity_store")
+        try:
+            if store is None:
+                raise ActivityUnavailable()
+            active = store.is_active(activity_session, result.user.id)
+        except ActivityUnavailable:
+            abort(503)
+        if not active:
+            _record_rejected_activity_session(
+                activity_session,
+                result.user.id,
+                "inactivity_timeout",
+            )
+            session.clear()
+            return None
 
-    if user_res and user_res.data:
-        user = user_res.data
-        user["_is_teacher"] = False
-        return type("BaseUser", (UserMixin,), user)()
+    session["access_token"] = result.tokens.access_token
+    session["refresh_token"] = result.tokens.refresh_token
+    if result.tokens.expires_at is not None:
+        session["token_expires_at"] = result.tokens.expires_at
+    session["username"] = result.user.username
+    session["role"] = result.user.role
+    session["daycare_id"] = result.user.daycare_id
+    return IcareUser(result.user)
 
-    # -------------------------
-    # NO USER FOUND
-    # -------------------------
-    return None
+
+def _valid_login_input(username, password):
+    return (
+        1 <= len(username) <= 150
+        and 1 <= len(password) <= 1024
+        and "\r" not in username
+        and "\n" not in username
+    )
+
+
+def _establish_authenticated_session(result):
+    interface = current_app.session_interface
+    if hasattr(interface, "regenerate"):
+        interface.regenerate(session)
+    session.clear()
+
+    login_user(IcareUser(result.user))
+    session["access_token"] = result.tokens.access_token
+    session["refresh_token"] = result.tokens.refresh_token
+    if result.tokens.expires_at is not None:
+        session["token_expires_at"] = result.tokens.expires_at
+    session["username"] = result.user.username
+    session["role"] = result.user.role
+    session["daycare_id"] = result.user.daycare_id
+    issue_csrf_token()
 
 
 @app.route('/', methods=['GET', 'POST'])
 @app.route('/login', methods=['GET', 'POST'])
+@limiter.limit("5 per minute", methods=["POST"])
 def login():
-    if request.method == 'POST':
-        username = request.form['username'].strip()
-        password = request.form['password'].strip()
+    if not current_app.config.get("AUTH_LOGIN_ENABLED", False):
+        return _database_unavailable()
 
-        # -------------------------------
-        # 1) TEACHERS
-        # -------------------------------
-        teacher_res = (
-            supabase.table("teachers")
-            .select("*")
-            .eq("username", username)
-            .maybe_single()
-            .execute()
+    if request.method == "GET":
+        return _react_page_response(
+            "iCare Daycare | Login",
+            login_messages=get_flashed_messages(with_categories=True),
         )
 
-        teacher = teacher_res.data if teacher_res and teacher_res.data else None
+    validate_csrf_token()
+    provider = current_app.extensions.get("icare_auth_provider")
+    if provider is None:
+        return _database_unavailable()
 
-        if teacher:
-            stored_pw = teacher.get("password", "")
+    username = request.form.get("username", "").strip()
+    password = request.form.get("password", "")
+    if not _valid_login_input(username, password):
+        flash("Invalid username or password.", "error")
+        return redirect(url_for("login"), code=303)
 
-            # Validate password (accept hashed OR plain)
-            if not (check_password_hash(stored_pw, password) or stored_pw == password):
-                flash("Incorrect password", "danger")
-                return redirect(url_for('login'))
+    try:
+        result = provider.authenticate_credentials(username, password)
+    except AuthenticationRejected:
+        flash("Invalid username or password.", "error")
+        return redirect(url_for("login"), code=303)
 
-            # Save session data
-            session["user_id"] = teacher["id"]
-            session["role"] = "Teacher"
-            session["username"] = teacher.get("username")
+    store = current_app.extensions.get("icare_activity_store")
+    activity_session = None
+    if store is not None:
+        try:
+            activity_session = store.record_login(
+                result.user, request.remote_addr, request.user_agent.string,
+            )
+        except ActivityUnavailable:
+            provider.sign_out(result.tokens.access_token, result.tokens.refresh_token)
+            current_app.logger.warning("Could not register an authenticated portal session")
+            return _database_unavailable()
 
-            # ✅ IMPORTANT: tell Flask-Login the user is authenticated
-            # we create a simple UserMixin object with the teacher data
-            user_obj = type("TeacherUser", (UserMixin,), teacher)()
-            login_user(user_obj)
-
-            return redirect(url_for("teacherdashboard"))
-
-        # -------------------------------
-        # 2) ADMINS + SUPERADMINS (table: user)
-        # -------------------------------
-        admin_res = (
-            supabase.table("users")
-            .select("*")
-            .eq("username", username)
-            .maybe_single()
-            .execute()
-        )
-
-        admin = admin_res.data if admin_res and admin_res.data else None
-
-        if admin:
-            stored_pw = admin.get("password", "")
-
-            if not (stored_pw == password or check_password_hash(stored_pw, password)):
-                flash("Incorrect password", "danger")
-                return redirect(url_for('login'))
-
-            session["user_id"] = admin["id"]
-            session["role"] = admin["role"]
-            session["username"] = admin.get("username")
-
-            # ✅ Log in admin for @login_required
-            user_obj = type("AdminUser", (UserMixin,), admin)()
-            login_user(user_obj)
-
-            if admin["role"] == "Admin":
-                return redirect(url_for("admin_dashboard"))
-            elif admin["role"] == "SuperAdmin":
-                return redirect(url_for("super_admin_dashboard"))
-
-        # -------------------------------
-        # 3) STUDENTS (table: users)
-        # -------------------------------
-        student_res = (
-            supabase.table("users")
-            .select("*")
-            .eq("username", username)
-            .maybe_single()
-            .execute()
-        )
-
-        student = student_res.data if student_res and student_res.data else None
-
-        if student:
-            stored_pw = student.get("password", "")
-
-            if not (stored_pw == password or check_password_hash(stored_pw, password)):
-                flash("Incorrect password", "danger")
-                return redirect(url_for('login'))
-
-            session["user_id"] = student["id"]
-            session["role"] = "Student"
-            session["username"] = student.get("username")
-
-            # ✅ Log in student as well (for any future @login_required routes)
-            user_obj = type("StudentUser", (UserMixin,), student)()
-            login_user(user_obj)
-
-            return redirect(url_for("Dashboard"))
-
-        # -------------------------------
-        # NOT FOUND
-        # -------------------------------
-        flash("Account not found.", "danger")
-        return redirect(url_for('login'))
-
-    return render_template("Login.html")
+    _establish_authenticated_session(result)
+    if activity_session:
+        session["activity_session_id"] = activity_session
+    return redirect(url_for(ROLE_HOME_ENDPOINTS[result.user.role]))
 
 
 @app.post('/api/mobile-login')
 def mobile_login():
-    data = request.get_json(silent=True) or {}
-
-    username = (data.get("username") or "").strip()
-    password = (data.get("password") or "").strip()
-
-    if not username or not password:
-        return jsonify({
-            "success": False,
-            "message": "Username and password are required."
-        }), 400
-
-    try:
-        # -------------------------------
-        # 1) TEACHERS
-        # -------------------------------
-        teacher_res = (
-            supabase.table("teachers")
-            .select("*")
-            .eq("username", username)
-            .maybe_single()
-            .execute()
-        )
-
-        teacher = teacher_res.data if teacher_res and teacher_res.data else None
-
-        if teacher:
-            stored_pw = teacher.get("password", "")
-
-            if not (check_password_hash(stored_pw, password) or stored_pw == password):
-                return jsonify({
-                    "success": False,
-                    "message": "Incorrect password."
-                }), 401
-
-            return jsonify({
-                "success": True,
-                "message": "Login successful.",
-                "user": {
-                    "id": teacher.get("id"),
-                    "username": teacher.get("username"),
-                    "first_name": teacher.get("first_name"),
-                    "middle_name": teacher.get("middle_name"),
-                    "surname": teacher.get("surname"),
-                    "role": "Teacher"
-                }
-            }), 200
-
-        # -------------------------------
-        # 2) ADMINS, SUPERADMINS, STUDENTS
-        # -------------------------------
-        user_res = (
-            supabase.table("users")
-            .select("*")
-            .eq("username", username)
-            .maybe_single()
-            .execute()
-        )
-
-        user = user_res.data if user_res and user_res.data else None
-
-        if user:
-            stored_pw = user.get("password", "")
-
-            if not (stored_pw == password or check_password_hash(stored_pw, password)):
-                return jsonify({
-                    "success": False,
-                    "message": "Incorrect password."
-                }), 401
-
-            return jsonify({
-                "success": True,
-                "message": "Login successful.",
-                "user": {
-                    "id": user.get("id"),
-                    "username": user.get("username"),
-                    "first_name": user.get("first_name"),
-                    "middle_name": user.get("middle_name"),
-                    "surname": user.get("surname"),
-                    "role": user.get("role")
-                }
-            }), 200
-
-        return jsonify({
-            "success": False,
-            "message": "Account not found."
-        }), 404
-
-    except Exception as e:
-        print("Mobile login error:", e)
-        return jsonify({
-            "success": False,
-            "message": "Server error. Please try again."
-        }), 500
+    return _database_unavailable()
 
 @app.post('/api/mobile/superadmin/admins/<int:uid>/archive')
 def mobile_superadmin_archive_admin(uid):
-    data = request.get_json(silent=True) or {}
-    requester_id = data.get("requester_id")
-
-    if not requester_id:
-        return jsonify({
-            "success": False,
-            "message": "Missing requester ID."
-        }), 400
-
-    requester_res = (
-        supabase.table("users")
-        .select("id, role")
-        .eq("id", requester_id)
-        .maybe_single()
-        .execute()
-    )
-
-    requester = requester_res.data if requester_res and requester_res.data else None
-
-    if not requester or requester.get("role") != "SuperAdmin":
-        return jsonify({
-            "success": False,
-            "message": "Unauthorized. SuperAdmin only."
-        }), 403
-
-    admin_res = (
-        supabase.table("users")
-        .select("id, role")
-        .eq("id", uid)
-        .maybe_single()
-        .execute()
-    )
-
-    admin = admin_res.data if admin_res and admin_res.data else None
-
-    if not admin:
-        return jsonify({
-            "success": False,
-            "message": "Admin not found."
-        }), 404
-
-    if admin.get("role") != "Admin":
-        return jsonify({
-            "success": False,
-            "message": "Only active admins can be archived."
-        }), 400
-
-    supabase.table("users").update({
-        "role": "InactiveAdmin"
-    }).eq("id", uid).execute()
-
-    return jsonify({
-        "success": True,
-        "message": "Admin archived successfully."
-    }), 200
+    return _database_unavailable()
 
 
 @app.post('/api/mobile/superadmin/admins/<int:uid>/reset-password')
 def mobile_superadmin_reset_admin_password(uid):
-    data = request.get_json(silent=True) or {}
-    requester_id = data.get("requester_id")
-
-    if not requester_id:
-        return jsonify({
-            "success": False,
-            "message": "Missing requester ID."
-        }), 400
-
-    requester_res = (
-        supabase.table("users")
-        .select("id, role")
-        .eq("id", requester_id)
-        .maybe_single()
-        .execute()
-    )
-
-    requester = requester_res.data if requester_res and requester_res.data else None
-
-    if not requester or requester.get("role") != "SuperAdmin":
-        return jsonify({
-            "success": False,
-            "message": "Unauthorized. SuperAdmin only."
-        }), 403
-
-    admin_res = (
-        supabase.table("users")
-        .select("id, role")
-        .eq("id", uid)
-        .maybe_single()
-        .execute()
-    )
-
-    admin = admin_res.data if admin_res and admin_res.data else None
-
-    if not admin:
-        return jsonify({
-            "success": False,
-            "message": "Admin not found."
-        }), 404
-
-    supabase.table("users").update({
-        "password": generate_password_hash("password123")
-    }).eq("id", uid).execute()
-
-    return jsonify({
-        "success": True,
-        "message": "Password reset to password123."
-    }), 200
+    return _database_unavailable()
 
 
-
-
-
-
-@app.route('/logout')
+@app.post('/logout')
 def logout():
+    if not current_app.config.get("AUTH_LOGIN_ENABLED", False):
+        return _database_unavailable()
+
+    validate_csrf_token()
+    access_token = session.get("access_token")
+    refresh_token = session.get("refresh_token")
+    provider = current_app.extensions.get("icare_auth_provider")
+    activity_session = session.get("activity_session_id")
+    activity_user = session.get("_user_id")
+    store = current_app.extensions.get("icare_activity_store")
+    if activity_session and activity_user and store is not None:
+        try:
+            store.close_session(
+                activity_session,
+                activity_user,
+                remote=False,
+                reason="manual_logout",
+            )
+        except ActivityUnavailable:
+            current_app.logger.warning("Could not record a portal logout")
+
     logout_user()
     session.clear()
+    if provider and access_token and refresh_token:
+        try:
+            provider.sign_out(access_token, refresh_token)
+        except Exception:
+            pass
+
     flash("Logged out.", "info")
-    return redirect(url_for("login"))
+    return redirect(url_for("login"), code=303)
 
 
 @app.route('/Dashboard')
 def Dashboard():
-    student_id = session.get('user_id')
+    provider = current_app.extensions.get("icare_auth_provider")
+    try:
+        client = provider.create_user_scoped_client(
+            session.get("access_token")
+        )
+        response = (
+            client.table("students")
+            .select(STUDENT_DASHBOARD_COLUMNS)
+            .eq("profile_id", current_user.id)
+            .eq("daycare_id", current_user.daycare_id)
+            .execute()
+        )
+        records = getattr(response, "data", None)
+        if not isinstance(records, list) or len(records) > 1:
+            raise ValueError("Unexpected student profile result")
+        student = records[0] if records else None
+        if student is not None and not all(
+            isinstance(student.get(field), str) and student[field].strip()
+            for field in ("first_name", "last_name")
+        ):
+            raise ValueError("Incomplete student profile")
+    except Exception:
+        if current_app.config.get("APP_ENV") == "development":
+            return _react_page_response(
+                "Student Dashboard | iCare Daycare",
+                preview_data={
+                    "page": "student-dashboard",
+                    "readState": "error",
+                    "student": None,
+                },
+                body_class="student-portal role-shell",
+                status=503,
+            )
+        return (
+            render_template(
+                "Dashboard.html",
+                student=None,
+                student_read_state="error",
+            ),
+            503,
+        )
 
-    if not student_id:
-        return redirect(url_for('login'))
-
-    # -------------------------------
-    # 1) Get student login account (users table)
-    # -------------------------------
-    student_user_res = supabase.table("users") \
-        .select("*") \
-        .eq("id", student_id) \
-        .execute()
-
-    student_user = student_user_res.data[0] if student_user_res.data else None
-
-    if not student_user:
-        flash("Student account not found.", "danger")
-        return redirect(url_for('login'))
-
-    # -------------------------------
-    # 2) Load admin_student profile
-    # -------------------------------
-    admin_student_res = supabase.table("admin_student") \
-        .select("*") \
-        .eq("user_id", student_user["id"]) \
-        .execute()
-
-    admin_student = admin_student_res.data[0] if admin_student_res.data else None
-
-    if not admin_student:
-        flash("No student profile linked.", "danger")
-        return redirect(url_for('login'))
-
-    # -------------------------------
-    # 3) Load enrollment record
-    # -------------------------------
-    student_details_res = supabase.table("enrollment") \
-        .select("*") \
-        .eq("id", admin_student["enrollment_id"]) \
-        .execute()
-
-    student_details = student_details_res.data[0] if student_details_res.data else None
+    if current_app.config.get("APP_ENV") == "development":
+        return _react_page_response(
+            "Student Dashboard | iCare Daycare",
+            preview_data={
+                "page": "student-dashboard",
+                "readState": "ready" if student else "empty",
+                "student": (
+                    {
+                        "first_name": student["first_name"],
+                        "last_name": student["last_name"],
+                    }
+                    if student
+                    else None
+                ),
+            },
+            body_class="student-portal role-shell",
+        )
 
     return render_template(
         "Dashboard.html",
-        student=student_details,
-        student_user=student_user
+        student=student,
+        student_read_state="ready" if student else "empty",
     )
 
-def get_enrollment_id():
-    uid = session.get("user_id")
-    if not uid:
-        return None
-
-    student_res = supabase.table("admin_student") \
-        .select("*") \
-        .eq("user_id", uid) \
-        .maybe_single() \
-        .execute()
-
-    if student_res.data:
-        return student_res.data["enrollment_id"]
-
-    return None
 
 @app.route('/colors')
 def colors_main():
-    return render_template("GAMES/COLORS/colors.html")
+    return _react_page_response("Colors | Choose Difficulty", body_class="color-game-page")
 
 @app.route('/colors/easycolors')
 def easycolors():
-    return render_template("GAMES/COLORS/easycolors.html")
+    return _react_page_response("Easy Colors | Choose Round", body_class="color-game-page")
 
 @app.route('/colors/easy/1')
 def colors_easy_round1():
-    return render_template("GAMES/COLORS/easy_round1.html")
+    return _react_page_response("Easy Colors | Round 1", body_class="color-game-page")
 
 @app.route('/colors/easy/2')
 def colors_easy_round2():
-    return render_template("GAMES/COLORS/easy_round2.html")
+    return _react_page_response("Easy Colors | Round 2", body_class="color-game-page")
 
 @app.route('/colors/easy/3')
 def colors_easy_round3():
-    return render_template("GAMES/COLORS/easy_round3.html")
+    return _react_page_response("Easy Colors | Round 3", body_class="color-game-page")
 
 @app.route('/colors/mediumcolors')
 def mediumcolors():
-    return render_template("GAMES/COLORS/mediumcolors.html")
+    return _react_page_response("Medium Colors | Choose Round", body_class="color-game-page")
 
 @app.route('/colors/medium_round1')
 def medium_round1():
-    return render_template("GAMES/COLORS/medium_round1.html")
+    return _react_page_response("Medium Colors | Round 1", body_class="color-game-page")
 
 @app.route('/colors/medium_round2')
 def medium_round2():
-    return render_template("GAMES/COLORS/medium_round2.html")
+    return _react_page_response("Medium Colors | Round 2", body_class="color-game-page")
 
 @app.route('/colors/medium_round3')
 def medium_round3():
-    return render_template("GAMES/COLORS/medium_round3.html")
+    return _react_page_response("Medium Colors | Round 3", body_class="color-game-page")
 
 @app.route('/colors/hardcolors')
 def hardcolors():
-    return render_template("GAMES/COLORS/hardcolors.html")
+    return _react_page_response("Hard Colors | Choose Round", body_class="color-game-page")
 
 @app.route('/colors/hard_round1')
 def hard_round1():
-    return render_template("GAMES/COLORS/hard_round1.html")
+    return _react_page_response("Hard Colors | Round 1", body_class="color-game-page")
 
 @app.route('/colors/hard_round2')
 def hard_round2():
-    return render_template("GAMES/COLORS/hard_round2.html")
+    return _react_page_response("Hard Colors | Round 2", body_class="color-game-page")
 
 @app.route('/colors/hard_round3')
 def hard_round3():
-    return render_template("GAMES/COLORS/hard_round3.html")
+    return _react_page_response("Hard Colors | Round 3", body_class="color-game-page")
 
 @app.route('/colors/extremecolors')
 def extremecolors():
-    return render_template("GAMES/COLORS/extremecolors.html")
+    return _react_page_response("Extreme Colors | Choose Round", body_class="color-game-page")
 
 @app.route('/colors/extreme_round1')
 def extreme_round1():
-    return render_template("GAMES/COLORS/extreme_round1.html")
+    return _react_page_response("Extreme Colors | Round 1", body_class="color-game-page")
 
 @app.route('/colors/extreme_round2')
 def extreme_round2():
-    return render_template("GAMES/COLORS/extreme_round2.html")
+    return _react_page_response("Extreme Colors | Round 2", body_class="color-game-page")
 
 @app.route('/colors/extreme_round3')
 def extreme_round3():
-    return render_template("GAMES/COLORS/extreme_round3.html")
+    return _react_page_response("Extreme Colors | Round 3", body_class="color-game-page")
 
 @app.route('/shapes')
 def shapes_main():
-    return render_template("GAMES/SHAPES/shapes.html")
+    return _react_page_response("Shapes | Choose Difficulty", body_class="game-menu-page")
 
 @app.route('/shapes/easyshapes')
 def easyshapes():
-    return render_template("GAMES/SHAPES/easyshapes.html")
+    return _react_page_response("Easy Shapes | Choose Round", body_class="game-menu-page")
 
 @app.route('/shapes/easyshapes_r1')
 def easyshapes_r1():
-    return render_template("GAMES/SHAPES/easyshapes_r1.html")
+    return _react_page_response("Easy Shapes | Round 1", body_class="game-menu-page")
 
 @app.route('/shapes/easyshapes_r2')
 def easyshapes_r2():
-    return render_template("GAMES/SHAPES/easyshapes_r2.html")
+    return _react_page_response("Easy Shapes | Round 2", body_class="game-menu-page")
 
 @app.route('/shapes/easyshapes_r3')
 def easyshapes_r3():
-    return render_template("GAMES/SHAPES/easyshapes_r3.html")
+    return _react_page_response("Easy Shapes | Round 3", body_class="game-menu-page")
 
 @app.route('/shapes/mediumshapes')
 def mediumshapes():
-    return render_template("GAMES/SHAPES/mediumshapes.html")
+    return _react_page_response("Medium Shapes | Choose Round", body_class="game-menu-page")
 
 @app.route('/shapes/mediumshapes_r1')
 def mediumshapes_r1():
-    return render_template("GAMES/SHAPES/mediumshapes_r1.html")
+    return _react_page_response("Medium Shapes | Round 1", body_class="game-menu-page")
 
 @app.route('/shapes/mediumshapes_r2')
 def mediumshapes_r2():
-    return render_template("GAMES/SHAPES/mediumshapes_r2.html")
+    return _react_page_response("Medium Shapes | Round 2", body_class="game-menu-page")
 
 @app.route('/shapes/mediumshapes_r3')
 def mediumshapes_r3():
-    return render_template("GAMES/SHAPES/mediumshapes_r3.html")
+    return _react_page_response("Medium Shapes | Round 3", body_class="game-menu-page")
 
 @app.route('/shapes/hardshapes')
 def hardshapes():
-    return render_template("GAMES/SHAPES/hardshapes.html")
+    return _react_page_response("Hard Shapes | Choose Round", body_class="game-menu-page")
 
 @app.route('/shapes/hardshapes_r1')
 def hardshapes_r1():
-    return render_template("GAMES/SHAPES/hardshapes_r1.html")
+    return _react_page_response("Hard Shapes | Round 1", body_class="game-menu-page")
 
 @app.route('/shapes/hardshapes_r2')
 def hardshapes_r2():
-    return render_template("GAMES/SHAPES/hardshapes_r2.html")
+    return _react_page_response("Hard Shapes | Round 2", body_class="game-menu-page")
 
 @app.route('/shapes/hardshapes_r3')
 def hardshapes_r3():
-    return render_template("GAMES/SHAPES/hardshapes_r3.html")\
-    
+    return _react_page_response("Hard Shapes | Round 3", body_class="game-menu-page")
+
 @app.route('/shapes/extremeshapes')
 def extremeshapes():
-    return render_template("GAMES/SHAPES/extremeshapes.html")
+    return _react_page_response("Extreme Shapes | Choose Round", body_class="game-menu-page")
 
 @app.route('/shapes/extremeshapes_r1')
 def extremeshapes_r1():
-    return render_template("GAMES/SHAPES/extremeshapes_r1.html")
+    return _react_page_response("Extreme Shapes | Round 1", body_class="game-menu-page")
 
 @app.route('/shapes/extremeshapes_r2')
 def extremeshapes_r2():
-    return render_template("GAMES/SHAPES/extremeshapes_r2.html")
+    return _react_page_response("Extreme Shapes | Round 2", body_class="game-menu-page")
 
 @app.route('/shapes/extremeshapes_r3')
 def extremeshapes_r3():
-    return render_template("GAMES/SHAPES/extremeshapes_r3.html")
+    return _react_page_response("Extreme Shapes | Round 3", body_class="game-menu-page")
 
 @app.route('/letters')
 def letters_main():
-    return render_template("GAMES/LETTERS/letters.html")
+    return _react_page_response("Letters | Choose Difficulty", body_class="game-menu-page")
 
 @app.route('/letters/easyletters')
 def easyletters():
-    return render_template("GAMES/LETTERS/easyletters.html")
+    return _react_page_response("Easy Letters | Choose Round", body_class="game-menu-page")
 
 @app.route('/letters/easyletters_r1')
 def easyletters_r1():
-    return render_template("GAMES/LETTERS/easyletters_r1.html")
+    return _react_page_response("Easy Letters | Round 1", body_class="game-menu-page")
 
 @app.route('/letters/easyletters_r2')
 def easyletters_r2():
-    return render_template("GAMES/LETTERS/easyletters_r2.html")
+    return _react_page_response("Easy Letters | Round 2", body_class="game-menu-page")
 
 @app.route('/letters/easyletters_r3')
 def easyletters_r3():
-    return render_template("GAMES/LETTERS/easyletters_r3.html")
+    return _react_page_response("Easy Letters | Round 3", body_class="game-menu-page")
 
 @app.route('/letters/mediumletters')
 def mediumletters():
-    return render_template("GAMES/LETTERS/mediumletters.html")
+    return _react_page_response("Medium Letters | Choose Round", body_class="game-menu-page")
 
 @app.route('/letters/mediumletters_r1')
 def mediumletters_r1():
-    return render_template("GAMES/LETTERS/mediumletters_r1.html")
+    return _react_page_response("Medium Letters | Round 1", body_class="game-menu-page")
 
 @app.route('/letters/mediumletters_r2')
 def mediumletters_r2():
-    return render_template("GAMES/LETTERS/mediumletters_r2.html")
+    return _react_page_response("Medium Letters | Round 2", body_class="game-menu-page")
 
 @app.route('/letters/mediumletters_r3')
 def mediumletters_r3():
-    return render_template("GAMES/LETTERS/mediumletters_r3.html")
+    return _react_page_response("Medium Letters | Round 3", body_class="game-menu-page")
 
 @app.route('/letters/hardletters')
 def hardletters():
-    return render_template("GAMES/LETTERS/hardletters.html")
+    return _react_page_response("Hard Letters | Choose Round", body_class="game-menu-page")
 
 @app.route('/letters/hardletters_r1')
 def hardletters_r1():
-    return render_template("GAMES/LETTERS/hardletters_r1.html")
+    return _react_page_response("Hard Letters | Round 1", body_class="game-menu-page")
 
 @app.route('/letters/hardletters_r2')
 def hardletters_r2():
-    return render_template("GAMES/LETTERS/hardletters_r2.html")
+    return _react_page_response("Hard Letters | Round 2", body_class="game-menu-page")
 
 @app.route('/letters/hardletters_r3')
 def hardletters_r3():
-    return render_template("GAMES/LETTERS/hardletters_r3.html")
+    return _react_page_response("Hard Letters | Round 3", body_class="game-menu-page")
 
 @app.route('/letters/extremeletters')
 def extremeletters():
-    return render_template("GAMES/LETTERS/extremeletters.html")
+    return _react_page_response("Extreme Letters | Choose Round", body_class="game-menu-page")
 
 @app.route('/letters/extremeletters_r1')
 def extremeletters_r1():
-    return render_template("GAMES/LETTERS/extremeletters_r1.html")
+    return _react_page_response("Extreme Letters | Round 1", body_class="game-menu-page")
 
 @app.route('/letters/extremeletters_r2')
 def extremeletters_r2():
-    return render_template("GAMES/LETTERS/extremeletters_r2.html")
+    return _react_page_response("Extreme Letters | Round 2", body_class="game-menu-page")
 
 @app.route('/letters/extremeletters_r3')
 def extremeletters_r3():
-    return render_template("GAMES/LETTERS/extremeletters_r3.html")
+    return _react_page_response("Extreme Letters | Round 3", body_class="game-menu-page")
 
 @app.route('/animals')
 def animals_main():
-    return render_template("GAMES/ANIMALS/animals.html")
+    return _react_page_response("Animals | Choose Difficulty", body_class="game-menu-page")
 
 @app.route('/fruitsveg')
 def fruitsveg_main():
-    return render_template("GAMES/FRUITSVEG/fruitsveg.html")
+    return _react_page_response("Fruits & Vegetables | Choose Difficulty", body_class="game-menu-page")
 
 @app.route('/daysmonths')
 def daysmonths_main():
-    return render_template("GAMES/DAYS&MONTHS/daysmonths.html")
+    return _react_page_response("Days & Months | Choose Difficulty", body_class="game-menu-page")
 
 @app.route('/weather')
 def weather_main():
-    return render_template("GAMES/WEATHER/weather.html")
+    return _react_page_response("Weather | Choose Difficulty", body_class="game-menu-page")
 
 @app.route('/opposites')
 def opposites_main():
-    return render_template("GAMES/OPPOSITES/opposites.html")
+    return _react_page_response("Opposites | Choose Difficulty", body_class="game-menu-page")
 
 @app.route('/numbers')
 def numbers_main():
-    return render_template("GAMES/NUMBERS/numbers.html")
+    return _react_page_response("Numbers | Choose Difficulty", body_class="game-menu-page")
 
 @app.route('/bodyparts')
 def bodyparts_main():
-    return render_template("GAMES/BODYPARTS/bodyparts.html")
-
+    return _react_page_response("Body Parts | Choose Difficulty", body_class="game-menu-page")
 
 
 
@@ -938,69 +1262,34 @@ def bodyparts_main():
 # -------------------------------
 @app.route('/admin_dashboard')
 def admin_dashboard():
-    admin_id = session.get('user_id')
-    if not admin_id:
-        return redirect(url_for('login'))
-
-    admin_user = supabase.table("users") \
-        .select("*") \
-        .eq("id", admin_id) \
-        .single() \
-        .execute().data
-
-    detail_res = supabase.table("admin_details") \
-        .select("*") \
-        .eq("user_id", admin_id) \
-        .maybe_single() \
-        .execute()
-
-    admin_details = detail_res.data if detail_res and detail_res.data else {}
-
-    total_teachers = supabase.table("teachers") \
-        .select("id", count="exact") \
-        .execute().count
-
-    total_students = supabase.table("admin_student") \
-        .select("id", count="exact") \
-        .execute().count
-
-    total_activities = supabase.table("activity") \
-        .select("id", count="exact") \
-        .execute().count
-
-    return render_template(
-        'ADMIN/admin_dashboard.html',
-        admin=admin_user,
-        details=admin_details,
-        total_teachers=total_teachers,
-        total_students=total_students,
-        total_activities=total_activities
+    return _react_page_response(
+        "Admin Dashboard | iCare",
+        body_class="admin-portal role-shell",
+        status=503,
     )
 
 
 @app.route('/admin/profile')
-@admin_required
 def admin_profile():
-    admin_id = session.get('user_id')
+    return _react_page_response(
+        "My profile | Admin | iCare",
+        body_class="admin-portal role-shell",
+    )
 
-    admin_user = supabase.table("users") \
-        .select("*") \
-        .eq("id", admin_id) \
-        .single() \
-        .execute().data
 
-    detail_res = supabase.table("admin_details") \
-        .select("*") \
-        .eq("user_id", admin_id) \
-        .maybe_single() \
-        .execute()
+@app.get("/api/admin/profile")
+def admin_profile_api():
+    username = current_user.username
+    role = current_user.role
+    if not isinstance(username, str) or not username or role != "Admin":
+        return jsonify(error="Admin profile is unavailable."), 503
 
-    admin_details = detail_res.data if detail_res and detail_res.data else {}
-
-    return render_template(
-        'ADMIN/admin_profile.html',
-        admin=admin_user,
-        details=admin_details
+    return jsonify(
+        data={
+            "username": username,
+            "role": role,
+            "status": "Active",
+        }
     )
 
 
@@ -1011,120 +1300,12 @@ def admin_profile():
 @app.route('/admin/edit_profile', methods=['GET', 'POST'])
 @login_required
 def admin_edit_profile():
-
-    # Only Admin-like roles can edit profile
-    if session.get("role") not in ["Admin", "SuperAdmin", "Administrator"]:
-        return redirect(url_for("admin_dashboard"))
-
-    admin_id = session.get("user_id")
-
-    # Load admin data
-    admin_user_res = supabase.table("users").select("*").eq("id", admin_id).single().execute()
-    admin_user = admin_user_res.data or {}
-
-    admin_details_res = supabase.table("admin_details").select("*").eq("user_id", admin_id).single().execute()
-    admin_details = admin_details_res.data or {}
-
-    if request.method == "POST":
-
-        # ------------------------------------------
-        # Prevent username duplication
-        # ------------------------------------------
-        new_username = request.form.get("username", "").strip()
-
-        if new_username:
-            existing = supabase.table("users").select("id").eq("username", new_username).neq("id", admin_id).execute().data
-            if existing:
-                flash("Username already exists. Choose another one.", "warning")
-                return redirect(url_for("admin_edit_profile"))
-
-        # ------------------------------------------
-        # Update User table
-        # ------------------------------------------
-        supabase.table("users").update({
-            "first_name": request.form.get("first_name"),
-            "middle_name": request.form.get("middle_name"),
-            "surname": request.form.get("surname"),
-            "username": new_username
-        }).eq("id", admin_id).execute()
-
-        # ------------------------------------------
-        # Profile image upload
-        # ------------------------------------------
-        profile_file = request.files.get("profile_image")
-        new_filename = admin_details.get("profile_image")
-
-        if profile_file and profile_file.filename.strip():
-            raw_name = secure_filename(profile_file.filename)
-            new_filename = f"{admin_user.get('first_name','').lower()}_{admin_user.get('surname','').lower()}_{raw_name}"
-
-            save_path = os.path.join(app.config["ADMIN_UPLOAD_FOLDER"], new_filename)
-            profile_file.save(save_path)
-
-        # ------------------------------------------
-        # Birthdate formatting
-        # ------------------------------------------
-        birth_raw = request.form.get("birth_date", "")
-        birth_iso = None
-
-        if birth_raw:
-            try:
-                birth_iso = datetime.strptime(birth_raw, "%Y-%m-%d").date().isoformat()
-            except:
-                birth_iso = None
-
-        # ------------------------------------------
-        # Update admin_details table
-        # ------------------------------------------
-        supabase.table("admin_details").update({
-            "mobile": request.form.get("mobile"),
-            "gender": request.form.get("gender"),
-            "birth_date": birth_iso,
-            "age": request.form.get("age"),
-            "street": request.form.get("street"),
-            "barangay": request.form.get("barangay"),
-            "profile_image": new_filename
-        }).eq("user_id", admin_id).execute()
-
-        flash("Profile updated successfully!", "success")
-        return redirect(url_for("admin_profile"))
-
-    return render_template(
-        "ADMIN/admin_edit_profile.html",
-        admin=admin_user,
-        details=admin_details
-    )
+    return _database_unavailable()
 
 
 @app.context_processor
 def inject_admin_sidebar_data():
-    if session.get("role") != "Admin":
-        return {}
-
-    admin_id = session.get("user_id")
-    if not admin_id:
-        return {}
-
-    # CACHE to prevent multiple Supabase calls per request
-    if not hasattr(g, "admin_sidebar_cache"):
-        g.admin_sidebar_cache = {}
-
-        user_res = supabase.table("users") \
-            .select("*") \
-            .eq("id", admin_id) \
-            .single() \
-            .execute()
-
-        details_res = supabase.table("admin_details") \
-            .select("*") \
-            .eq("user_id", admin_id) \
-            .maybe_single() \
-            .execute()
-
-        g.admin_sidebar_cache['admin'] = user_res.data if user_res else {}
-        g.admin_sidebar_cache['details'] = details_res.data if details_res and details_res.data else {}
-
-    return g.admin_sidebar_cache
+    return {}
 
 
 
@@ -1139,47 +1320,10 @@ def admin_base():
 
 @app.route('/admin_students_accounts')
 def admin_students_accounts():
-    if session.get("role") != "Admin":
-        return "Unauthorized", 403
-
-    show_all = request.args.get("show") == "all"
-    search_query = request.args.get("search", "").strip().lower()
-
-    # ✔ FIX: use "users" (correct student accounts table)
-    users_res = supabase.table("users") \
-        .select("*") \
-        .eq("role", "Student") \
-        .order("created_at", desc=True) \
-        .execute()
-
-    users = users_res.data or []
-    results = []
-
-    for user in users:
-
-        admin_student = supabase.table("admin_student") \
-            .select("*") \
-            .eq("user_id", user["id"]) \
-            .maybe_single() \
-            .execute().data
-
-        if not admin_student:
-            continue
-
-        if not show_all and not user.get("is_active", True):
-            continue
-
-        full_name = f"{user['first_name']} {user['surname']}".lower()
-        if search_query and search_query not in full_name:
-            continue
-
-        results.append(user)
-
-    return render_template(
-        "ADMIN/admin_students_accounts.html",
-        student_accounts=results,
-        show_all=show_all,
-        search_query=search_query
+    return _react_page_response(
+        "Page unavailable | Admin | iCare",
+        body_class="admin-portal role-shell",
+        status=503,
     )
 
 
@@ -1191,73 +1335,29 @@ def admin_students_accounts():
 
 @app.route('/admin/archive_student/<int:id>', methods=['POST'])
 def archive_student(id):
-    if session.get("role") != "Admin":
-        return "Unauthorized", 403
-
-    supabase.table("admin_student").update({
-        "status": "Archived",
-        "archived_at": datetime.utcnow().isoformat()
-    }).eq("id", id).execute()
-
-    flash("Student archived.", "info")
-    return redirect(url_for("admin_students"))
+    return _database_unavailable()
 
 
 @app.route('/admin/archived_students')
 def admin_archived_students():
-    if session.get("role") != "Admin":
-        return "Unauthorized", 403
-
-    students = supabase.table("admin_student").select("*").eq("status", "Archived").execute().data
-
-    return render_template("ADMIN/admin_archived_students.html", students=students)
+    return _admin_read_unavailable(
+        "Student archive status is not modeled in the approved schema."
+    )
 
 @app.route('/admin/restore_student/<int:id>', methods=['POST'])
 def restore_student(id):
-    supabase.table("admin_student").update({"status": "Active"}).eq("id", id).execute()
-    flash("Student restored.", "success")
-    return redirect(url_for("admin_archived_students"))
+    return _database_unavailable()
 
 @app.route('/delete_student_permanent/<int:id>', methods=['POST'])
 def delete_student_permanent(id):
-    supabase.table("admin_student").delete().eq("id", id).execute()
-    flash("Student permanently deleted.", "danger")
-    return redirect(url_for("admin_archived_students"))
+    return _database_unavailable()
 
 @app.route('/admin_enrollment')
 def admin_enrollment():
-    if session.get('role') != 'Admin':
-        return "Unauthorized", 403
-
-    search_query = request.args.get('search', '').strip().lower()
-    status_filter = request.args.get('status', '').strip()
-
-    # Base: get all enrollments
-    response = supabase.table("enrollment") \
-        .select("*") \
-        .order("date_applied", desc=True) \
-        .execute()
-
-    enrollments = response.data or []
-
-    filtered = []
-
-    for e in enrollments:
-        full_name = f"{e.get('first_name','')} {e.get('middle_name','')} {e.get('last_name','')}".lower()
-
-        if search_query and search_query not in full_name:
-            continue
-
-        if status_filter and e.get("status") != status_filter:
-            continue
-
-        filtered.append(e)
-
-    return render_template(
-        "ADMIN/admin_enrollment.html",
-        enrollments=filtered,
-        search_query=search_query,
-        status_filter=status_filter
+    return _react_page_response(
+        "Page unavailable | Admin | iCare",
+        body_class="admin-portal role-shell",
+        status=503,
     )
 
 
@@ -1269,134 +1369,7 @@ from werkzeug.security import generate_password_hash
 
 @app.post('/approve_enrollment/<int:id>')
 def approve_enrollment(id):
-    if session.get('role') != 'Admin':
-        return "Unauthorized", 403
-
-    # 1) Fetch enrollment
-    enrollment_res = supabase.table("enrollment") \
-        .select("*") \
-        .eq("id", id) \
-        .single() \
-        .execute()
-
-    enrollment = enrollment_res.data
-    if not enrollment:
-        flash("Enrollment not found.", "danger")
-        return redirect(url_for("admin_enrollment"))
-
-    # 2) Block if already processed
-    if enrollment["status"] != "Pending":
-        flash(f"Cannot approve. Enrollment already {enrollment['status']}.", "warning")
-        return redirect(url_for("admin_enrollment"))
-
-    # 3) Mark as approved
-    supabase.table("enrollment").update({
-        "status": "Approved"
-    }).eq("id", id).execute()
-
-    # 4) Check if student already exists
-    existing_student_res = supabase.table("admin_student") \
-        .select("*") \
-        .eq("enrollment_id", id) \
-        .maybe_single() \
-        .execute()
-
-    existing_student = existing_student_res.data if existing_student_res and existing_student_res.data else None
-    user_id = None
-
-    # 5) Create user account if missing
-    if not existing_student:
-
-        base = (enrollment["first_name"] or "student").lower().replace(" ", "")
-        username = f"{base}{randint(1000,9999)}"
-
-        # ensure username is unique
-        check = supabase.table("users").select("id").eq("username", username).execute()
-        while check.data:
-            username = f"{base}{randint(1000,9999)}"
-            check = supabase.table("users").select("id").eq("username", username).execute()
-
-        hashed_password = generate_password_hash("password123")
-
-        new_user_res = supabase.table("users").insert({
-            "first_name": enrollment["first_name"],
-            "middle_name": enrollment.get("middle_name"),
-            "surname": enrollment["last_name"],
-            "age": enrollment.get("age"),
-            "username": username,
-            "password": hashed_password,
-            "role": "Student",
-            "is_active": True
-        }).execute()
-
-        user_id = new_user_res.data[0]["id"]
-
-    else:
-        # verify referenced user still exists
-        check_user = supabase.table("users") \
-            .select("id") \
-            .eq("id", existing_student["user_id"]) \
-            .maybe_single() \
-            .execute()
-
-        if check_user and check_user.data:
-            user_id = existing_student["user_id"]
-        else:
-            existing_student = None  # recreate student record
-
-    # 6) Load or create sections A and B
-    def get_sec(name):
-        res = supabase.table("section").select("*").eq("name", name).maybe_single().execute()
-        if res and res.data:
-            return res.data
-        return supabase.table("section").insert({"name": name}).execute().data[0]
-
-    sec_a = get_sec("A")
-    sec_b = get_sec("B")
-
-    # 7) FIXED — correct student counting (Supabase Python uses data length)
-    count_a = len(
-        supabase.table("admin_student")
-        .select("id")
-        .eq("section_id", sec_a["id"])
-        .execute()
-        .data or []
-    )
-
-    count_b = len(
-        supabase.table("admin_student")
-        .select("id")
-        .eq("section_id", sec_b["id"])
-        .execute()
-        .data or []
-    )
-
-    # 8) Balanced assignment (NOT random)
-    section_target = sec_a if count_a <= count_b else sec_b
-
-    # 9) Insert or update admin_student
-    if not existing_student:
-        supabase.table("admin_student").insert({
-            "first_name": enrollment["first_name"],
-            "last_name": enrollment["last_name"],
-            "age": enrollment.get("age"),
-            "gender": enrollment.get("gender"),
-            "enrollment_id": id,
-            "user_id": user_id,
-            "section": section_target["name"],
-            "section_id": section_target["id"],
-            "status": "Active"
-        }).execute()
-
-    else:
-        supabase.table("admin_student").update({
-            "section": section_target["name"],
-            "section_id": section_target["id"],
-            "status": "Active"
-        }).eq("enrollment_id", id).execute()
-
-    flash("Enrollment approved successfully!", "success")
-    return redirect(url_for("admin_enrollment"))
+    return _database_unavailable()
 
 
 
@@ -1408,111 +1381,17 @@ def approve_enrollment(id):
 
 @app.post('/reject_enrollment/<int:id>')
 def reject_enrollment(id):
-    if session.get('role') != 'Admin':
-        return "Unauthorized", 403
-
-    # Fetch enrollment
-    enroll_res = supabase.table("enrollment") \
-        .select("*") \
-        .eq("id", id) \
-        .single() \
-        .execute()
-
-    enroll = enroll_res.data
-
-    if not enroll:
-        flash("Enrollment not found.", "danger")
-        return redirect(url_for("admin_enrollment"))
-
-    # BLOCK if already processed
-    if enroll["status"] != "Pending":
-        flash(f"Cannot reject. Enrollment already {enroll['status']}.", "warning")
-        return redirect(url_for("admin_enrollment"))
-
-    # UPDATE STATUS
-    supabase.table("enrollment").update({
-        "status": "Rejected"
-    }).eq("id", id).execute()
-
-    flash("Enrollment rejected.", "danger")
-    return redirect(url_for("admin_enrollment"))
+    return _database_unavailable()
 
 
 
 @app.route('/delete_enrollment/<int:id>', methods=['POST'])
 def delete_enrollment(id):
-    if session.get('role') != 'Admin':
-        return "Unauthorized", 403
-
-    supabase.table("enrollment").delete().eq("id", id).execute()
-
-    flash("Enrollment permanently deleted.", "success")
-    return redirect(url_for("admin_enrollment"))
+    return _database_unavailable()
 
 @app.route('/admin/add-enrollment', methods=['GET', 'POST'])
 def admin_add_enrollment():
-    if request.method == 'POST':
-
-        # --- extract fields ---
-        data = {
-            "first_name": request.form.get("first_name"),
-            "middle_name": request.form.get("middle_name"),
-            "last_name": request.form.get("last_name"),
-            "nickname": request.form.get("nickname"),
-            "birthday": request.form.get("birthday"),
-            "age": request.form.get("age"),
-            "gender": request.form.get("gender"),
-            "street": request.form.get("street"),
-            "barangay": request.form.get("barangay"),
-
-            "mother_first_name": request.form.get("mother_first_name"),
-            "mother_middle_name": request.form.get("mother_middle_name"),
-            "mother_last_name": request.form.get("mother_last_name"),
-            "mother_occupation": request.form.get("mother_occupation"),
-            "mother_contact": request.form.get("mother_contact"),
-            "mother_street": request.form.get("mother_street"),
-            "mother_barangay": request.form.get("mother_barangay"),
-            "mother_education": request.form.get("mother_education"),
-            "mother_school": request.form.get("mother_school"),
-            "mother_year_graduated": request.form.get("mother_year_graduated"),
-
-            "father_first_name": request.form.get("father_first_name"),
-            "father_middle_name": request.form.get("father_middle_name"),
-            "father_last_name": request.form.get("father_last_name"),
-            "father_occupation": request.form.get("father_occupation"),
-            "father_contact": request.form.get("father_contact"),
-            "father_street": request.form.get("father_street"),
-            "father_barangay": request.form.get("father_barangay"),
-            "father_education": request.form.get("father_education"),
-            "father_school": request.form.get("father_school"),
-            "father_year_graduated": request.form.get("father_year_graduated"),
-
-            "guardian_first_name": request.form.get("guardian_first_name"),
-            "guardian_middle_name": request.form.get("guardian_middle_name"),
-            "guardian_last_name": request.form.get("guardian_last_name"),
-            "guardian_occupation": request.form.get("guardian_occupation"),
-            "guardian_contact": request.form.get("guardian_contact"),
-            "guardian_street": request.form.get("guardian_street"),
-            "guardian_barangay": request.form.get("guardian_barangay"),
-
-            "status": "Pending"
-        }
-
-        # --- handle image upload ---
-        file = request.files.get("profile_image")
-        filename = None
-        if file and file.filename != "":
-            filename = secure_filename(file.filename)
-            file.save(os.path.join(app.config['ENROLL_UPLOAD_FOLDER'], filename))
-            data["profile_image"] = filename
-
-        # Insert into Supabase
-        supabase.table("enrollment").insert(data).execute()
-
-        flash("Enrollment Submitted Successfully!", "success")
-        return redirect(url_for('admin_enrollment'))
-
-    return render_template("ADMIN/admin_add_enrollment.html")
+    return _database_unavailable()
 
 
 
@@ -1529,186 +1408,86 @@ def admin_add_enrollment():
 
 @app.route('/admin_students')
 def admin_students():
-    if session.get('role') != 'Admin':
-        return "Unauthorized", 403
+    return _react_page_response(
+        "Students | Admin | iCare",
+        body_class="admin-portal role-shell",
+    )
 
-    search_query = request.args.get('search', '').strip().lower()
 
-    # Fetch all active students (not graduated, not archived)
-    res = supabase.table("admin_student") \
-        .select("*") \
-        .neq("status", "Graduated") \
-        .neq("status", "Archived") \
-        .execute()
+@app.get("/api/admin/students")
+def admin_students_api():
+    search_query = request.args.get("search", "").strip()
+    records = _load_admin_student_records()
+    if records is None:
+        return jsonify(error="Student records are unavailable right now."), 503
 
-    students = res.data or []
-
-    # Filter by search
     if search_query:
-        students = [
-            s for s in students
-            if search_query in f"{s['first_name']} {s['last_name']}".lower()
+        normalized_query = search_query.casefold()
+        records = [
+            record
+            for record in records
+            if normalized_query
+            in f"{record['first_name']} {record['last_name']}".casefold()
         ]
 
-    return render_template(
-        'ADMIN/admin_students.html',
-        students=students,
-        view='active',
-        search_query=search_query
-    )
+    return jsonify(data=records, search=search_query)
 
 
 
 
 @app.route('/admin_graduated_students')
 def admin_graduated_students():
-    if session.get('role') != 'Admin':
-        return "Unauthorized", 403
-
-    search_query = request.args.get('search', '').strip().lower()
-
-    res = supabase.table("admin_student") \
-        .select("*") \
-        .eq("status", "Graduated") \
-        .execute()
-
-    students = res.data or []
-
-    if search_query:
-     students = [
-        s for s in students
-        if search_query in f"{s['first_name']} {s['last_name']}".lower()
-    ]
-
-
-    return render_template(
-        'ADMIN/admin_students.html',
-        students=students,
-        view='graduated',
-        search_query=search_query
+    return _admin_read_unavailable(
+        "Graduation status is not modeled in the approved schema."
     )
 
 
 
 @app.route('/mark_student_graduated/<int:id>', methods=['POST'])
 def mark_student_graduated(id):
-    if session.get('role') != 'Admin':
-        return "Unauthorized", 403
-
-    supabase.table("admin_student").update({
-        "status": "Graduated",
-        "graduated_at": datetime.utcnow().isoformat()
-    }).eq("id", id).execute()
-
-    flash("Student marked as Graduated.", "success")
-    return redirect(url_for('admin_students'))
+    return _database_unavailable()
 
 
 @app.route('/admin/delete_graduated_student/<int:id>', methods=['POST'])
 def delete_graduated_student(id):
-    # Get student first
-    res = supabase.table("admin_student").select("*").eq("id", id).single().execute()
-    student = res.data
-
-    if not student:
-        return "Invalid operation", 400
-
-    if student["status"] != "Graduated":
-        return "Invalid operation", 400
-
-    # Delete linked enrollment
-    if student.get("enrollment_id"):
-        supabase.table("enrollment").delete().eq("id", student["enrollment_id"]).execute()
-
-    # Delete admin student record
-    supabase.table("admin_student").delete().eq("id", id).execute()
-
-    flash("Graduated student deleted.", "success")
-    return redirect(url_for('admin_graduated_students'))
+    return _database_unavailable()
 
 
 
 
 @app.route('/admin/view_enrollment/<int:id>')
 def view_enrollment(id):
-    res = supabase.table("enrollment").select("*").eq("id", id).single().execute()
-    enroll = res.data
-
-    if not enroll:
-        flash("Enrollment not found", "danger")
-        return redirect(url_for('admin_enrollment'))
-
-    return render_template('ADMIN/admin_view_enrollment.html', enroll=enroll)
+    return _react_page_response(
+        "Page unavailable | Admin | iCare",
+        body_class="admin-portal role-shell",
+        status=503,
+    )
 
 
 @app.route('/admin_activities')
 def admin_activities():
-    return render_template('ADMIN/admin_activities.html')
+    return _react_page_response(
+        "Activity History | iCare",
+        body_class="admin-portal role-shell",
+    )
 
 @app.route('/admin_teachers')
 def admin_teachers():
-    if session.get('role') != 'Admin':
-        return "Unauthorized", 403
-
-    search_query = request.args.get('search', '').strip().lower()
-
-    # Fetch active teachers (status != Archived)
-    res = supabase.table("teachers") \
-        .select("*") \
-        .neq("status", "Archived") \
-        .order("created_at", desc=True) \
-        .execute()
-
-    teachers = res.data or []
-
-    # Search by full name
-    if search_query:
-        teachers = [
-            t for t in teachers
-            if search_query in f"{t['first_name']} {t['surname']}".lower()
-        ]
-
-    return render_template(
-        'ADMIN/admin_teachers.html',
-        teachers=teachers,
-        search_query=search_query
+    return _react_page_response(
+        "Teachers | Admin | iCare",
+        body_class="admin-portal role-shell",
     )
 
 
 
 
 @app.route('/admin/reports')
-@admin_required
 def admin_reports():
-    if session.get('role') != 'Admin':
-        return "Unauthorized", 403
-
-    # Load all reports
-    reports_res = supabase.table("reports").select("*").order("submitted_at", desc=True).execute()
-    reports = reports_res.data or []
-
-    final_reports = []
-
-    for r in reports:
-        # Load teacher info
-        teacher = None
-        if r.get("teacher_id"):
-            t_res = supabase.table("teachers").select("*").eq("id", r["teacher_id"]).maybe_single().execute()
-            teacher = t_res.data if t_res and t_res.data else None
-
-        # Load student info
-        student = None
-        if r.get("student_id"):
-            s_res = supabase.table("admin_student").select("*").eq("id", r["student_id"]).maybe_single().execute()
-            student = s_res.data if s_res and s_res.data else None
-
-        final_reports.append({
-            **r,
-            "teacher": teacher,
-            "student": student
-        })
-
-    return render_template("ADMIN/admin_reports.html", reports=final_reports)
+    return _react_page_response(
+        "Page unavailable | Admin | iCare",
+        body_class="admin-portal role-shell",
+        status=503,
+    )
 
 
 
@@ -1734,106 +1513,7 @@ def get_barangays():
 # -------------------------
 @app.route('/save_teacher', methods=['POST'])
 def save_teacher():
-    if session.get("role") != "Admin":
-        return "Unauthorized", 403
-
-    # -----------------------------
-    # SAFELY GET FORM FIELDS
-    # -----------------------------
-    first_name      = request.form.get("first_name")
-    middle_name     = request.form.get("middle_name")
-    surname         = request.form.get("surname")
-    age             = request.form.get("age")
-    birth_date_raw  = request.form.get("birth_date")
-    gender          = request.form.get("gender")
-    mobile_number   = request.form.get("mobile_number")
-    email           = request.form.get("email")
-    username        = request.form.get("username")
-    password        = request.form.get("password")
-    barangay        = request.form.get("barangay")
-    street_address  = request.form.get("street_address")
-
-    # -----------------------------
-    # PARSE BIRTHDATE
-    # -----------------------------
-    try:
-        birth_date = datetime.strptime(birth_date_raw, "%Y-%m-%d").date()
-    except:
-        flash("Invalid birth date!", "danger")
-        return redirect(url_for("admin_teacher_manage"))
-
-    hashed_password = generate_password_hash(password)
-
-    # -----------------------------
-    # HANDLE PROFILE PICTURE UPLOAD
-    # -----------------------------
-    uploaded_file = request.files.get("profile_picture")   # <--- MATCHES form input name!
-    profile_filename = None
-
-    if uploaded_file and uploaded_file.filename.strip() != "":
-        # Secure and save filename
-        filename = secure_filename(uploaded_file.filename)
-
-        save_path = os.path.join(
-            current_app.root_path,
-            "static/uploads/teacher_profiles",
-            filename
-        )
-
-        uploaded_file.save(save_path)
-
-        # Important on Windows: ensure file write finishes
-        import time
-        time.sleep(0.05)
-
-        profile_filename = filename
-
-    # -----------------------------
-    # AUTO SECTION ASSIGNMENT
-    # -----------------------------
-    def get_or_create_section(name):
-        res = supabase.table("section").select("*").eq("name", name).maybe_single().execute()
-        if res.data:
-            return res.data
-        return supabase.table("section").insert({"name": name}).execute().data[0]
-
-    sec_a = get_or_create_section("A")
-    sec_b = get_or_create_section("B")
-
-    count_a = supabase.table("teachers").select("id", count="exact").eq("section_id", sec_a["id"]).execute().count
-    count_b = supabase.table("teachers").select("id", count="exact").eq("section_id", sec_b["id"]).execute().count
-
-    section_target = sec_a if count_a <= count_b else sec_b
-
-    # -----------------------------
-    # INSERT NEW TEACHER RECORD
-    # -----------------------------
-    new_teacher = {
-        "first_name": first_name,
-        "middle_name": middle_name,
-        "surname": surname,
-        "age": age,
-        "birth_date": birth_date_raw,
-        "gender": gender,
-        "mobile_number": mobile_number,
-        "email": email,
-        "username": username,
-        "password": hashed_password,
-        "plain_password": password,
-        "barangay": barangay,
-        "street_address": street_address,
-        "status": "Active",
-        "position": "Teacher",
-        "section_id": section_target["id"],
-    }
-
-    if profile_filename:
-        new_teacher["profile_image"] = profile_filename   # <--- EXACT DB column
-
-    supabase.table("teachers").insert(new_teacher).execute()
-
-    flash("Teacher added successfully!", "success")
-    return redirect(url_for("admin_teachers"))
+    return _database_unavailable()
 
 
 
@@ -1843,82 +1523,15 @@ def save_teacher():
 
 @app.route("/view_teacher/<int:id>")
 def view_teacher(id):
-    teacher_res = supabase.table("teachers").select("*").eq("id", id).single().execute()
-    teacher = teacher_res.data
-
-    # Convert string to date safely
-    try:
-        teacher["birth_date"] = datetime.strptime(teacher["birth_date"], "%Y-%m-%d")
-    except:
-        teacher["birth_date"] = None  # fallback
-
-    return render_template("ADMIN/view_teacher.html", teacher=teacher)
+    return _react_page_response(
+        "Teacher Profile | Admin | iCare",
+        body_class="admin-portal role-shell",
+    )
 
 
 @app.route('/edit_teacher/<int:id>', methods=['GET', 'POST'])
 def edit_teacher(id):
-    if session.get('role') != 'Admin':
-        return "Unauthorized", 403
-
-    # Fetch teacher
-    teacher_res = supabase.table("teachers").select("*").eq("id", id).single().execute()
-    teacher = teacher_res.data
-
-    if not teacher:
-        flash("Teacher not found", "danger")
-        return redirect(url_for('admin_teachers'))
-
-    # ------------------------------------
-    # PROCESS FORM SUBMISSION
-    # ------------------------------------
-    if request.method == 'POST':
-
-        updated = {
-            "first_name": request.form.get('first_name'),
-            "middle_name": request.form.get('middle_name'),
-            "surname": request.form.get('surname'),
-            "age": int(request.form.get('age', teacher["age"])),
-            "birth_date": request.form.get('birth_date'),
-            "gender": request.form.get('gender'),
-            "mobile_number": request.form.get('mobile_number'),
-            "email": request.form.get('email'),
-            "username": request.form.get('username'),
-            "barangay": request.form.get('barangay'),
-            "street_address": request.form.get('street_address'),
-        }
-
-        # ------------------------------------
-        # HANDLE PROFILE IMAGE UPLOAD
-        # ------------------------------------
-        file = request.files.get("profile_image")
-
-        if file and file.filename.strip():
-            filename = secure_filename(file.filename)
-
-            # Correct upload path
-            upload_folder = os.path.join(current_app.root_path, "static/uploads/teacher_profiles")
-
-            # Ensure folder exists
-            os.makedirs(upload_folder, exist_ok=True)
-
-            save_path = os.path.join(upload_folder, filename)
-            file.save(save_path)
-
-            # Save filename to DB
-            updated["profile_image"] = filename
-        else:
-            # Keep old photo
-            updated["profile_image"] = teacher.get("profile_image")
-
-        # ------------------------------------
-        # SAVE TO SUPABASE
-        # ------------------------------------
-        supabase.table("teachers").update(updated).eq("id", id).execute()
-
-        flash("Teacher updated successfully!", "success")
-        return redirect(url_for('admin_teachers'))
-
-    return render_template("ADMIN/edit_teacher.html", teacher=teacher)
+    return _database_unavailable()
 
 
 
@@ -1926,73 +1539,30 @@ def edit_teacher(id):
 
 @app.route('/delete_teacher/<int:id>')
 def delete_teacher(id):
-    if session.get('role') != 'Admin':
-        return "Unauthorized", 403
-
-    supabase.table("teachers").delete().eq("id", id).execute()
-    flash("Teacher deleted successfully.", "success")
-    return redirect(url_for('admin_teachers'))
+    return _database_unavailable()
 
 
 @app.route('/archive_teacher/<int:id>')
 def archive_teacher(id):
-    if session.get('role') != 'Admin':
-        return "Unauthorized", 403
-
-    supabase.table("teachers").update({"status": "Archived"}).eq("id", id).execute()
-
-    flash("Teacher archived successfully.", "warning")
-    return redirect(url_for('admin_teachers'))
+    return _database_unavailable()
 
 
 @app.route('/admin/archived_teachers')
 def admin_archived_teachers():
-    if session.get('role') != 'Admin':
-        return "Unauthorized", 403
-
-    search_query = request.args.get("search", "").strip().lower()
-
-    res = supabase.table("teachers") \
-        .select("*") \
-        .eq("status", "Archived") \
-        .order("created_at", desc=True) \
-        .execute()
-
-    teachers = res.data or []
-
-    if search_query:
-        teachers = [
-            t for t in teachers
-            if search_query in f"{t['first_name']} {t['surname']}".lower()
-        ]
-
-    return render_template(
-        "ADMIN/admin_archived_teachers.html",
-        teachers=teachers,
-        search_query=search_query
+    return _react_page_response(
+        "Archived Teachers | Admin | iCare",
+        body_class="admin-portal role-shell",
     )
 
 
 @app.route('/restore_teacher/<int:id>')
 def restore_teacher(id):
-    if session.get('role') != 'Admin':
-        return "Unauthorized", 403
-
-    supabase.table("teachers").update({"status": "Active"}).eq("id", id).execute()
-
-    flash("Teacher restored successfully.", "success")
-    return redirect(url_for('admin_archived_teachers'))
+    return _database_unavailable()
 
 
 @app.route('/delete_teacher_permanent/<int:id>')
 def delete_teacher_permanent(id):
-    if session.get('role') != 'Admin':
-        return "Unauthorized", 403
-
-    supabase.table("teachers").delete().eq("id", id).execute()
-
-    flash("Teacher permanently deleted.", "danger")
-    return redirect(url_for('admin_archived_teachers'))
+    return _database_unavailable()
 
 
 
@@ -2001,84 +1571,14 @@ def delete_teacher_permanent(id):
 @app.route('/submit_report', methods=['GET', 'POST'])
 @login_required
 def submit_report():
-    if session.get('role') != 'Teacher':
-        return "Unauthorized", 403
-
-    teacher_id = current_user.id
-
-    if request.method == 'POST':
-        student_id = request.form.get('student_id')
-        report_type = request.form.get('report_type')
-        content = request.form.get('content')
-        uploaded_file = request.files.get("report_file")
-
-        file_path = None
-
-        # Save uploaded file
-        if uploaded_file and uploaded_file.filename.strip():
-            filename = secure_filename(uploaded_file.filename)
-            timestamp = datetime.utcnow().strftime("%Y%m%d%H%M%S")
-            unique_filename = f"{teacher_id}_{student_id}_{timestamp}_{filename}"
-
-            save_dir = os.path.join(app.root_path, "static", "reports")
-            os.makedirs(save_dir, exist_ok=True)
-
-            abs_path = os.path.join(save_dir, unique_filename)
-            uploaded_file.save(abs_path)
-
-            file_path = f"reports/{unique_filename}"
-
-        # Validate fields
-        if not student_id or not report_type:
-            flash("Please select a student and specify a report type.", "warning")
-            return redirect(url_for('submit_report'))
-
-        if not content and not file_path:
-            flash("Please write a report or upload a file.", "danger")
-            return redirect(url_for('submit_report'))
-
-        # Save to reports table
-        supabase.table("reports").insert({
-            "teacher_id": teacher_id,
-            "student_id": int(student_id),
-            "activity_name": report_type,
-            "report_type": report_type,
-            "content": content if content else None,
-            "file_path": file_path,
-            "submitted_at": datetime.utcnow().isoformat()
-        }).execute()
-
-        flash("Report submitted successfully!", "success")
-        return redirect(url_for('submit_report'))
-
-    # ========================================================
-    # FIX: SHOW ALL STUDENTS EXCEPT GRADUATED
-    # ========================================================
-    students_res = supabase.table("admin_student") \
-        .select("*") \
-        .neq("status", "Graduated") \
-        .execute()
-
-    students = students_res.data or []
-
-    # Correct template for Teacher panel
-    return render_template(
-        'TEACHER/teacher_Reports.html',
-        students=students
-    )
+    return _database_unavailable()
 
 
 
 
 @app.route('/delete_report/<int:report_id>', methods=['POST'])
 def delete_report(report_id):
-    if session.get('role') != 'Admin':
-        return "Unauthorized", 403
-
-    supabase.table("reports").delete().eq("id", report_id).execute()
-
-    flash("Report deleted successfully!", "success")
-    return redirect(url_for('admin_reports'))
+    return _database_unavailable()
 
 
 
@@ -2088,83 +1588,14 @@ def delete_report(report_id):
 
 @app.route('/edit_student_account/<int:id>', methods=['GET', 'POST'])
 def edit_student_account(id):
-
-    # Fetch the user from "users" table
-    res = supabase.table("users").select("*").eq("id", id).maybe_single().execute()
-    user = res.data
-
-    if not user:
-        flash("User account not found!", "danger")
-        return redirect(url_for('admin_students_accounts'))
-
-    # PROCESS UPDATE SUBMISSION
-    if request.method == "POST":
-        new_username = request.form.get("username")
-        new_password = request.form.get("password")
-
-        # CHECK IF USERNAME ALREADY EXISTS
-        dup = supabase.table("users") \
-            .select("id") \
-            .eq("username", new_username) \
-            .neq("id", id) \
-            .execute()
-
-        if dup.data:
-            flash("Username already taken! Choose another one.", "danger")
-            return redirect(url_for('edit_student_account', id=id))
-
-        update_data = {
-            "username": new_username
-        }
-
-        # Only update password if provided
-        if new_password.strip():
-            update_data["password"] = generate_password_hash(new_password)
-
-        supabase.table("users").update(update_data).eq("id", id).execute()
-
-        flash("Student account updated successfully!", "success")
-        return redirect(url_for("admin_students_accounts"))
-
-    # RENDER FORM
-    return render_template(
-        "ADMIN/edit_student_account.html",
-        user=user
-    )
+    return _database_unavailable()
 
 
 
 
 @app.route('/update_student_account/<int:id>', methods=['POST'])
 def update_student_account(id):
-
-    new_username = request.form.get("username")
-    new_password = request.form.get("password")
-
-    # Prevent duplicate usernames
-    dup = supabase.table("users") \
-        .select("id") \
-        .eq("username", new_username) \
-        .neq("id", id) \
-        .execute()
-
-    if dup.data:
-        flash("Username already exists.", "danger")
-        return redirect(url_for("edit_student_account", id=id))
-
-    update_data = {
-        "username": new_username
-    }
-
-    # Update password only if provided
-    if new_password.strip():
-        update_data["password"] = generate_password_hash(new_password)
-
-    # FIX: correct table
-    supabase.table("users").update(update_data).eq("id", id).execute()
-
-    flash("Student account updated successfully!", "success")
-    return redirect(url_for('admin_students_accounts'))
+    return _database_unavailable()
 
 
 
@@ -2174,14 +1605,7 @@ def update_student_account(id):
 #  Deactivate Student Account
 @app.route('/deactivate_student_account/<int:id>')
 def deactivate_student_account(id):
-    if session.get('role') != 'Admin':
-        return "Unauthorized", 403
-
-    supabase.table("users").update({"is_active": False}).eq("id", id).execute()
-    supabase.table("admin_student").update({"status": "Inactive"}).eq("user_id", id).execute()
-
-    flash("Student account deactivated.", "warning")
-    return redirect(url_for('admin_students_accounts'))
+    return _database_unavailable()
 
 
 
@@ -2191,14 +1615,7 @@ def deactivate_student_account(id):
 #  Activate Student Account
 @app.route('/activate_student_account/<int:id>')
 def activate_student_account(id):
-    if session.get('role') != 'Admin':
-        return "Unauthorized", 403
-
-    supabase.table("users").update({"is_active": True}).eq("id", id).execute()
-    supabase.table("admin_student").update({"status": "Active"}).eq("user_id", id).execute()
-
-    flash("Student account activated.", "success")
-    return redirect(url_for('admin_students_accounts'))
+    return _database_unavailable()
 
 
 
@@ -2207,137 +1624,106 @@ def activate_student_account(id):
 
 @app.route('/delete_student_account/<int:id>', methods=['POST'])
 def delete_student_account(id):
-    if session.get('role') != 'Admin':
-        return "Unauthorized", 403
-
-    try:
-        # Get AdminStudent record
-        admin_res = supabase.table("admin_student").select("*").eq("user_id", id).maybe_single().execute()
-        admin_student = admin_res.data
-
-        if admin_student:
-            student_admin_id = admin_student["id"]
-
-            # Delete attendance
-            supabase.table("attendance").delete().eq("student_id", student_admin_id).execute()
-
-            # Delete reports
-            supabase.table("reports").delete().eq("student_id", student_admin_id).execute()
-
-            # Delete activities (old students table, if used)
-            supabase.table("activity").delete().eq("student_id", student_admin_id).execute()
-
-            # Delete linked enrollment
-            if admin_student.get("enrollment_id"):
-                supabase.table("enrollment").delete().eq("id", admin_student["enrollment_id"]).execute()
-
-            # Delete admin_student record
-            supabase.table("admin_student").delete().eq("id", student_admin_id).execute()
-
-        # Delete user account
-        supabase.table("users").delete().eq("id", id).execute()
-
-        flash("Student account and all linked records deleted successfully!", "success")
-
-    except Exception as e:
-        flash(f"Error deleting student: {str(e)}", "danger")
-
-    return redirect(url_for('admin_students_accounts'))
+    return _database_unavailable()
 
 
 
-@app.route('/view_admin_student/<int:id>')
+@app.route('/view_admin_student/<uuid:id>')
 def view_admin_student(id):
-    if session.get('role') != 'Admin':
-        return "Unauthorized", 403
-
-    res_student = supabase.table("admin_student").select("*").eq("id", id).single().execute()
-    student = res_student.data
-
-    if not student:
-        flash("Student not found", "danger")
-        return redirect(url_for('admin_students'))
-
-    res_enroll = supabase.table("enrollment").select("*").eq("id", student["enrollment_id"]).single().execute()
-    enrollment = res_enroll.data
-
-    return render_template('ADMIN/view_admin_student.html', student=student, enrollment=enrollment)
+    return _react_page_response(
+        "Student details | Admin | iCare",
+        body_class="admin-portal role-shell",
+    )
 
 
-@app.route('/view_student/<int:id>')
+@app.route('/view_student/<uuid:id>')
 def view_student(id):
-    res = supabase.table("admin_student").select("*").eq("id", id).single().execute()
-    student = res.data
+    return _react_page_response(
+        "Student details | Admin | iCare",
+        body_class="admin-portal role-shell",
+    )
 
-    return render_template('ADMIN/view_student.html', student=student)
+
+@app.get("/api/admin/students/<uuid:student_id>")
+def admin_student_api(student_id):
+    records = _load_admin_student_records(student_id)
+    if records is None:
+        return jsonify(error="Student records are unavailable right now."), 503
+    if not records:
+        return jsonify(error="Student record not found."), 404
+
+    return jsonify(data=records[0])
 
 
 @app.route('/admin/students/assign-section/<int:id>', methods=['POST'])
 def assign_section(id):
-    section_name = request.form.get("section")
-
-    if not section_name:
-        flash("Please select a section.", "warning")
-        return redirect(url_for('admin_students'))
-
-    # Update section text ONLY
-    supabase.table("admin_student").update({"section": section_name}).eq("id", id).execute()
-
-    flash("Section assigned successfully!", "success")
-    return redirect(url_for('admin_students'))
+    return _database_unavailable()
 
 @app.route('/teacherdashboard')
 def teacherdashboard():
-    if session.get('role') != 'Teacher':
-        return "Unauthorized", 403
+    try:
+        client = _teacher_user_scoped_client()
+        today = _teacher_daycare_today(client) if client is not None else None
+        students = (
+            _teacher_active_roster(client, today)
+            if client is not None and today is not None
+            else None
+        )
+    except Exception:
+        students = None
+    if students is None:
+        return _teacher_read_unavailable(
+            "Teacher dashboard roster data is unavailable right now."
+        )
 
-    teacher_id = session.get('user_id')
-    if not teacher_id:
-        return redirect(url_for('login'))
-
-    # 🔹 Load teacher record (may profile_image, name, username, etc.)
-    teacher_res = supabase.table("teachers") \
-        .select("*") \
-        .eq("id", teacher_id) \
-        .single() \
-        .execute()
-    teacher = teacher_res.data
-
-    # 🔹 Count ALL active (non-graduated) students
-    total_students = supabase.table("admin_student") \
-        .select("id", count="exact") \
-        .neq("status", "Graduated") \
-        .execute().count
-
-    # 🔹 Reports created by this teacher
-    total_reports = supabase.table("reports") \
-        .select("id", count="exact") \
-        .eq("teacher_id", teacher_id) \
-        .execute().count
-
-    # 🔹 Activities created by this teacher (gamit username)
-    total_activities = supabase.table("activity") \
-        .select("id", count="exact") \
-        .eq("created_by", teacher["username"]) \
-        .execute().count
+    if current_app.config.get("APP_ENV") == "development":
+        return _react_page_response(
+            "Teacher Dashboard | iCare Daycare",
+            preview_data={
+                "page": "teacher-dashboard",
+                "state": "ready",
+                "totalStudents": len(students),
+            },
+            body_class="teacher-portal role-shell",
+        )
 
     return render_template(
-        "TEACHER/teacherDashboard.html",
-        teacher=teacher,
-        total_students=total_students,
-        total_reports=total_reports,
-        total_activities=total_activities
+        "TEACHER/teacherdashboard.html",
+        total_students=len(students),
+        total_reports=None,
+        top_scores_by_game=[],
+        **_teacher_shell_context(),
     )
 
 
 
 @app.route('/teacher/attendance/calendar', methods=['GET'])
 def teacher_attendance_calendar():
-    if session.get('role') != 'Teacher':
-        return redirect(url_for('login'))
+    try:
+        client = _teacher_user_scoped_client()
+        today = _teacher_daycare_today(client) if client is not None else None
+    except Exception:
+        today = None
+    if today is None:
+        return _teacher_read_unavailable(
+            "Attendance calendar is unavailable right now."
+        )
 
-    current_month = int(request.args.get("month", datetime.today().month))
-    current_year = int(request.args.get("year", datetime.today().year))
+    raw_month = request.args.get("month")
+    raw_year = request.args.get("year")
+    try:
+        current_month = int(raw_month) if raw_month is not None else today.month
+        current_year = int(raw_year) if raw_year is not None else today.year
+    except ValueError:
+        return _teacher_read_unavailable(
+            "Enter a valid month and year.",
+            status=400,
+        )
+    if not 1 <= current_month <= 12 or not 1 <= current_year <= 9999:
+        return _teacher_read_unavailable(
+            "Enter a valid month and year.",
+            status=400,
+        )
 
     cal = calendar.Calendar(firstweekday=6)
     days = [
@@ -2347,6 +1733,34 @@ def teacher_attendance_calendar():
     ]
 
     month_name = datetime(current_year, current_month, 1).strftime("%B")
+
+    if current_app.config.get("APP_ENV") == "development":
+        weeks = [
+            [
+                (
+                    {
+                        "day": day,
+                        "date": date(current_year, current_month, day).isoformat(),
+                    }
+                    if day
+                    else None
+                )
+                for day in week
+            ]
+            for week in cal.monthdayscalendar(current_year, current_month)
+        ]
+        return _react_page_response(
+            "Attendance Calendar | iCare Daycare",
+            preview_data={
+                "page": "teacher-attendance-calendar",
+                "state": "ready",
+                "month": current_month,
+                "monthName": month_name,
+                "year": current_year,
+                "weeks": weeks,
+            },
+            body_class="teacher-portal role-shell",
+        )
 
     return render_template(
         "TEACHER/teacher_attendance_calendar.html",
@@ -2358,89 +1772,82 @@ def teacher_attendance_calendar():
 
 @app.route('/teacher/attendance/<string:selected_date>', methods=['GET', 'POST'])
 def teacher_attendance_date(selected_date):
-    if session.get('role') != 'Teacher':
-        return redirect(url_for('login'))
-
-    # Try to parse date (for template + safety)
     try:
-        date_obj = datetime.strptime(selected_date, "%Y-%m-%d")
-    except ValueError:
-        flash("Invalid date format.", "danger")
-        return redirect(url_for('teacher_attendance_calendar'))
+        parsed_date = date.fromisoformat(selected_date)
+    except (TypeError, ValueError):
+        return _teacher_read_unavailable(
+            "Enter a valid date.",
+            status=400,
+        )
+    if parsed_date.isoformat() != selected_date:
+        return _teacher_read_unavailable(
+            "Enter a valid date.",
+            status=400,
+        )
 
-    # Load ACTIVE (non-graduated) students
-    students_res = supabase.table("admin_student") \
-        .select("*") \
-        .neq("status", "Graduated") \
-        .execute()
+    try:
+        client = _teacher_user_scoped_client()
+        roster = (
+            _teacher_active_roster(client, parsed_date)
+            if client is not None
+            else None
+        )
+        if roster:
+            result = _teacher_attendance_for_date(
+                client,
+                parsed_date,
+                roster,
+            )
+        elif roster == []:
+            result = ([], [])
+        else:
+            result = None
+    except Exception:
+        result = None
+    if result is None:
+        return _teacher_read_unavailable(
+            "Attendance records are unavailable right now."
+        )
 
-    students = students_res.data or []
+    saved_attendance, students = result
 
-    # Get teacher info safely
-    teacher_res = supabase.table("teachers") \
-        .select("*") \
-        .eq("id", session.get("user_id")) \
-        .maybe_single() \
-        .execute()
-
-    teacher = teacher_res.data if teacher_res and teacher_res.data else None
-    recorded_by_name = ""
-    if teacher:
-        recorded_by_name = f"{teacher.get('first_name','')} {teacher.get('surname','')}".strip()
-
-    # -------------------------
-    #  SAVE ATTENDANCE (POST)
-    # -------------------------
-    if request.method == 'POST':
-        for student in students:
-            status = request.form.get(f"attendance_{student['id']}")
-
-            if not status:
-                continue
-
-            # Check for existing attendance record (SAFE)
-            existing_res = supabase.table("attendance") \
-                .select("*") \
-                .eq("student_id", student["id"]) \
-                .eq("date", selected_date) \
-                .maybe_single() \
-                .execute()
-
-            existing = existing_res.data if (existing_res and existing_res.data) else None
-
-            if existing:
-                # UPDATE existing record
-                supabase.table("attendance").update({
-                    "status": status,
-                    "recorded_by": recorded_by_name
-                }).eq("id", existing["id"]).execute()
-            else:
-                # INSERT new attendance record
-                supabase.table("attendance").insert({
-                    "student_id": student["id"],
-                    "date": selected_date,
-                    "status": status,
-                    "recorded_by": recorded_by_name
-                }).execute()
-
-        flash("Attendance saved!", "success")
-        return redirect(url_for('teacher_attendance_date', selected_date=selected_date))
-
-    # -------------------------
-    #  LOAD SAVED ATTENDANCE
-    # -------------------------
-    attendance_res = supabase.table("attendance") \
-        .select("*, student:admin_student(first_name, last_name)") \
-        .eq("date", selected_date) \
-        .execute()
-
-    saved_attendance = attendance_res.data or []
+    if current_app.config.get("APP_ENV") == "development":
+        return _react_page_response(
+            "Attendance Record | iCare Daycare",
+            preview_data={
+                "page": "teacher-attendance-date",
+                "state": "ready",
+                "date": parsed_date.isoformat(),
+                "students": [
+                    {
+                        "id": student["id"],
+                        "first_name": student["first_name"],
+                        "last_name": student["last_name"],
+                        "attendance_status": student["attendance_status"],
+                    }
+                    for student in students
+                ],
+                "savedAttendance": [
+                    {
+                        "status": record["status"],
+                        "recorded_at": record["recorded_at"],
+                        "student": {
+                            "first_name": record["student"]["first_name"],
+                            "last_name": record["student"]["last_name"],
+                        },
+                    }
+                    for record in saved_attendance
+                ],
+            },
+            body_class="teacher-portal role-shell",
+        )
 
     return render_template(
         "TEACHER/teacher_attendance_date.html",
+        date=parsed_date,
         students=students,
         saved_attendance=saved_attendance,
-        date=date_obj
+        **_teacher_shell_context(),
     )
 
 
@@ -2450,816 +1857,699 @@ def teacher_attendance_date(selected_date):
 @app.route('/teacher/students')
 @login_required
 def teacher_Students():
-    if session.get('role') != 'Teacher':
-        return "Unauthorized", 403
-
-    # Filters
-    section = request.args.get('section', '').strip()
-    search = request.args.get('search', '').strip().lower()
-
-    # Load admin_student (REAL status comes from here)
-    admin_students_res = supabase.table("admin_student").select("*").execute()
-    admin_students = admin_students_res.data or []
-
-    # Tabs
-    active_students = []
-    graduated_students = []
-    archived_students = []
-
-    for s in admin_students:
-
-        # Load corresponding enrollment record
-        enroll_res = (
-            supabase.table("enrollment")
-            .select("*")
-            .eq("id", s.get("enrollment_id"))
-            .maybe_single()
-            .execute()
+    search_query = request.args.get("search", "").strip()
+    if len(search_query) > 100:
+        return _teacher_read_unavailable(
+            "Search text must be 100 characters or fewer.",
+            status=400,
         )
-        enroll = enroll_res.data if enroll_res and enroll_res.data else None
 
-        # Skip if broken link
-        if not enroll:
-            continue
+    try:
+        client = _teacher_user_scoped_client()
+        today = _teacher_daycare_today(client) if client is not None else None
+        students = (
+            _teacher_active_roster(client, today)
+            if client is not None and today is not None
+            else None
+        )
+    except Exception:
+        students = None
+    if students is None:
+        return _teacher_read_unavailable(
+            "Student roster is unavailable right now."
+        )
 
-        # Search filter
-        full_name = f"{enroll.get('first_name', '')} {enroll.get('last_name', '')}".lower()
-        if search and search not in full_name:
-            continue
+    if search_query:
+        needle = search_query.casefold()
+        students = [
+            student
+            for student in students
+            if needle
+            in f"{student['first_name']} {student['last_name']}".casefold()
+        ]
 
-        # Section filter
-        if section and s.get("section") != section:
-            continue
-
-        # Build unified data
-        base_data = {
-            "id": s.get("id"),
-            "gender": s.get("gender", ""),
-            "section": s.get("section", ""),
-            "status": s.get("status", ""),
-            "enrolled_at": s.get("enrolled_at"),
-            "graduated_at": s.get("graduated_at"),
-            "enrollment": enroll,
-        }
-
-        # FIXED STATUS CLASSIFICATION
-        if s.get("status") == "Graduated":
-            graduated_students.append(base_data)
-        elif s.get("status") == "Active":
-            active_students.append(base_data)
-        elif s.get("status") == "Archived":
-            archived_students.append(base_data)
-
-    # Load sections for filter dropdown
-    sections = sorted({s.get("section") for s in admin_students if s.get("section")})
+    if current_app.config.get("APP_ENV") == "development":
+        return _react_page_response(
+            "Assigned Students | iCare Daycare",
+            preview_data={
+                "page": "teacher-students",
+                "state": "ready",
+                "students": [
+                    {
+                        "id": student["id"],
+                        "first_name": student["first_name"],
+                        "last_name": student["last_name"],
+                        "created_at": student["created_at"],
+                    }
+                    for student in students
+                ],
+            },
+            body_class="teacher-portal role-shell",
+        )
 
     return render_template(
         "TEACHER/teacher_Students.html",
-        active_students=active_students,
-        graduated_students=graduated_students,
-        archived_students=archived_students,
-        sections=sections,
-        selected_section=section,
-        search_query=search,
+        active_students=students,
+        graduated_students=[],
+        selected_section="",
+        search_query=search_query,
+        **_teacher_shell_context(),
     )
 
 
-@app.route('/teacher/view_student/<int:id>')
+@app.route('/teacher/view_student/<string:id>')
 def teacher_view_student(id):
-    if session.get('role') != 'Teacher':
-        return "Unauthorized", 403
+    try:
+        student_id = str(UUID(id))
+    except (TypeError, ValueError, AttributeError):
+        return _teacher_read_unavailable(
+            "Student record not found.",
+            status=404,
+        )
 
-    res_student = supabase.table("admin_student").select("*").eq("id", id).single().execute()
-    student = res_student.data
+    try:
+        client = _teacher_user_scoped_client()
+        record = (
+            _teacher_student_record(client, student_id)
+            if client is not None
+            else None
+        )
+    except Exception:
+        record = None
+    if record is None:
+        return _teacher_read_unavailable(
+            "Student details are unavailable right now."
+        )
+    if not record:
+        return _teacher_read_unavailable(
+            "Student record not found.",
+            status=404,
+        )
 
-    res_enroll = supabase.table("enrollment").select("*").eq("id", student["enrollment_id"]).single().execute()
-    enroll = res_enroll.data
+    if current_app.config.get("APP_ENV") == "development":
+        return _react_page_response(
+            "Student Details | iCare Daycare",
+            preview_data={
+                "page": "teacher-student-detail",
+                "state": "ready",
+                "student": record,
+            },
+            body_class="teacher-portal role-shell",
+        )
 
-    return render_template('TEACHER/teacher_view_student.html', enroll=enroll)
+    return render_template(
+        "TEACHER/teacher_view_student.html",
+        enroll=record,
+        **_teacher_shell_context(),
+    )
 
 
 @app.route('/teacher_Progress', methods=['GET'])
 def teacher_Progress():
-    if session.get('role') != 'Teacher':
-        return "Unauthorized", 403
-
-    # Load all APPROVED students
-    students_res = supabase.table("enrollment") \
-        .select("*") \
-        .eq("status", "Approved") \
-        .execute()
-
-    students = students_res.data or []
-
-    # Loop to calculate progress for each student automatically
-    for student in students:
-        sid = student["id"]
-
-        # Fetch all game scores for this student
-        scores_res = supabase.table("game_scores") \
-            .select("*") \
-            .eq("student_id", sid) \
-            .execute()
-
-        scores = scores_res.data or []
-
-        if scores:
-            total_score = sum([s["score"] for s in scores])
-            total_max = sum([s["max_score"] for s in scores])
-
-            percentage = round((total_score / total_max) * 100, 2) if total_max > 0 else 0
-        else:
-            percentage = 0
-
-        # Save automatically to enrollment table
-        supabase.table("enrollment") \
-            .update({"progress": percentage}) \
-            .eq("id", sid) \
-            .execute()
-
-        # Add to template data
-        student["progress"] = percentage
-
-    return render_template("TEACHER/teacher_Progress.html", students=students)
+    return _teacher_read_unavailable(
+        "Learning progress is unavailable because no learning-score data is modeled."
+    )
 
 
 
 
 @app.route('/save_score', methods=['POST'])
 def save_score():
-    data = request.json
-
-    student_id = data.get("student_id")
-    game_name = data.get("game_name")
-    score = data.get("score")
-    max_score = data.get("max_score")
-
-    # Validate required fields
-    if not student_id or not game_name:
-        return {"status": "error", "message": "Missing required fields"}, 400
-
-    # Prepare insert data
-    insert_data = {
-        "student_id": student_id,
-        "game_name": game_name,
-        "score": score,
-        "max_score": max_score,
-    }
-
-    # Safe retry loop (up to 3 attempts)
-    for attempt in range(3):
-        try:
-            print(f"[Supabase] Attempt {attempt+1} saving score...")
-
-            # Make request with timeout
-            response = supabase.table("game_scores") \
-                .insert(insert_data) \
-                .execute()
-
-            print("[Supabase] Save success:", response)
-            return {"status": "success"}, 200
-
-        except Exception as e:
-            print(f"[Supabase Error] Attempt {attempt+1}: {e}")
-
-            # If last attempt, return error
-            if attempt == 2:
-                return {
-                    "status": "error",
-                    "message": "Failed to save to Supabase. Please try again."
-                }, 500
-
-            time.sleep(0.5)  # Wait before retrying
-
-    return {"status": "error", "message": "Unknown error"}, 500
+    return _database_unavailable()
 
 
 
 @app.route('/teacher/reports', methods=['GET', 'POST'])
 def teacher_Reports():
-    if session.get('role') != 'Teacher':
-        return redirect(url_for('login'))
-
-    teacher_id = session["user_id"]
-
-    # Load ACTIVE students only
-    students = supabase.table("admin_student") \
-        .select("*") \
-        .eq("status", "Active") \
-        .execute().data
-
-    if request.method == "POST":
-        student_id = request.form.get("student_id")
-        report_type = request.form.get("report_type", "").strip()
-        content = request.form.get("content", "").strip()
-        uploaded_file = request.files.get("report_file")
-
-        file_path = None
-
-        # -----------------------------
-        # SAVE FILE (if uploaded)
-        # -----------------------------
-        if uploaded_file and uploaded_file.filename.strip():
-            filename = secure_filename(uploaded_file.filename)
-            timestamp = datetime.utcnow().strftime("%Y%m%d%H%M%S")
-            unique_filename = f"{teacher_id}_{student_id}_{timestamp}_{filename}"
-
-            save_dir = os.path.join(app.root_path, "static", "reports")
-            os.makedirs(save_dir, exist_ok=True)
-
-            abs_path = os.path.join(save_dir, unique_filename)
-            uploaded_file.save(abs_path)
-
-            file_path = f"reports/{unique_filename}"
-
-        # -----------------------------
-        # Validate inputs
-        # -----------------------------
-        if not student_id or not report_type:
-            flash("Please select a student and specify report type.", "warning")
-            return redirect(url_for('teacher_Reports'))
-
-        if not content and not file_path:
-            flash("Please write a report or upload a file.", "danger")
-            return redirect(url_for('teacher_Reports'))
-
-        # -----------------------------
-        # INSERT INTO SUPABASE
-        # -----------------------------
-        supabase.table("reports").insert({
-            "teacher_id": teacher_id,
-            "student_id": int(student_id),
-            "activity_name": report_type,  # ✅ Fix: always provide a value
-            "report_type": report_type,
-            "content": content if content else None,
-            "file_path": file_path,
-            "submitted_at": datetime.utcnow().isoformat()
-        }).execute()
-
-        flash("✅ Report submitted successfully!", "success")
-        return redirect(url_for('teacher_Reports'))
-
-    return render_template("TEACHER/teacher_Reports.html", students=students)
+    return _teacher_read_unavailable(
+        "Report history is unavailable in the approved data model."
+    )
 
 
 # -------------------------------
 # SUPERADMIN ROUTES
 # -------------------------------
-@app.route('/super_admin/dashboard')
-@superadmin_required
-def super_admin_dashboard():
+def _react_page_response(
+    title,
+    preview_data=None,
+    login_messages=None,
+    *,
+    body_class="superadmin-portal role-shell",
+    status=200,
+):
+    g.is_react_page_response = True
+    is_login_page = login_messages is not None
+    if current_app.config["APP_ENV"] == "production":
+        index_path = os.path.join(
+            current_app.config["FRONTEND_DIST_DIR"],
+            "index.html",
+        )
+        try:
+            with open(index_path, encoding="utf-8") as index_file:
+                document = index_file.read()
+        except OSError:
+            return "Frontend application is unavailable.", 503
 
-    # Count Admins
-    total_admins = supabase.table("users") \
-        .select("id", count="exact") \
-        .eq("role", "Admin") \
-        .execute().count
+        title_match = re.search(
+            r"<title>.*?</title>",
+            document,
+            flags=re.IGNORECASE | re.DOTALL,
+        )
+        if title_match is None or re.search(
+            r"</head>",
+            document,
+            flags=re.IGNORECASE,
+        ) is None:
+            return "Frontend application is unavailable.", 503
+        document = re.sub(
+            r"<title>.*?</title>",
+            f"<title>{escape(title)}</title>",
+            document,
+            count=1,
+            flags=re.IGNORECASE | re.DOTALL,
+        )
+        csrf_meta = (
+            '<meta name="csrf-token" content="'
+            f'{escape(issue_csrf_token())}">'
+        )
+        document = re.sub(
+            r"</head>",
+            f"{csrf_meta}</head>",
+            document,
+            count=1,
+            flags=re.IGNORECASE,
+        )
+        rendered_body_class = "login-page" if is_login_page else body_class
+        document, body_count = re.subn(
+            r"<body\b[^>]*>",
+            f'<body class="{escape(rendered_body_class)}">',
+            document,
+            count=1,
+            flags=re.IGNORECASE,
+        )
+        if body_count != 1:
+            return "Frontend application is unavailable.", 503
 
-    # Count Teachers
-    total_teachers = supabase.table("teachers") \
-        .select("id", count="exact") \
-        .execute().count
+        if is_login_page:
+            login_assets = (
+                '<meta name="theme-color" content="#0b2c80">'
+                '<link rel="preload" href="/static/fonts/fredoka-latin.woff2" '
+                'as="font" type="font/woff2" crossorigin>'
+                '<link rel="preload" href="/static/fonts/inter-latin-wght-normal.woff2" '
+                'as="font" type="font/woff2" crossorigin>'
+                '<link rel="stylesheet" href="/static/css/login.css">'
+            )
+            document = re.sub(
+                r"</head>",
+                f"{login_assets}</head>",
+                document,
+                count=1,
+                flags=re.IGNORECASE,
+            )
+            safe_messages = json.dumps(login_messages, ensure_ascii=False)
+            for character, escaped_character in (
+                ("&", r"\u0026"),
+                ("<", r"\u003c"),
+                (">", r"\u003e"),
+                ("\u2028", r"\u2028"),
+                ("\u2029", r"\u2029"),
+            ):
+                safe_messages = safe_messages.replace(
+                    character,
+                    escaped_character,
+                )
+            login_data = (
+                '<script id="icare-login-messages" type="application/json">'
+                f"{safe_messages}</script>"
+            )
+            document, body_close_count = re.subn(
+                r"</body>",
+                lambda _: f"{login_data}</body>",
+                document,
+                count=1,
+                flags=re.IGNORECASE,
+            )
+            if body_close_count != 1:
+                return "Frontend application is unavailable.", 503
+        return document, status, {"Content-Type": "text/html; charset=utf-8"}
 
-    # Count Active Students
-    total_students = supabase.table("admin_student") \
-        .select("id", count="exact") \
-        .neq("status", "Graduated") \
-        .execute().count
-
-    # Count Activities
-    total_activities = supabase.table("activity") \
-        .select("id", count="exact") \
-        .execute().count
-
-    # Recent 6 students
-    recent_students = supabase.table("admin_student") \
-        .select("*") \
-        .order("created_at", desc=True) \
-        .limit(6) \
-        .execute().data
-
-    return render_template(
-        "SUPERADMIN/superadmin_dashboard.html",
-        total_admins=total_admins,
-        total_teachers=total_teachers,
-        total_students=total_students,
-        total_activities=total_activities,
-        recent_students=recent_students,
-        active_page="dashboard"
+    host_context = {
+        "title": title,
+        "vite_dev_origin": current_app.config["VITE_DEV_SERVER_ORIGIN"].rstrip("/"),
+        "body_class": "login-page" if is_login_page else body_class,
+    }
+    if is_login_page:
+        return render_template(
+            "Login.html",
+            **host_context,
+            login_messages=login_messages,
+        )
+    host_document = render_template(
+        "react_host.html",
+        **host_context,
+        preview_data=preview_data,
     )
+    if status == 200:
+        return host_document
+    return host_document, status
+
+
+register_legacy_game_routes(app, _react_page_response)
+register_activity_routes(app, _react_page_response)
+register_announcement_routes(app, _react_page_response)
+register_help_feedback_routes(app, _react_page_response)
+register_superadmin_message_routes(app, _react_page_response)
+register_settings_audit_routes(app)
+register_superadmin_general_settings_routes(app)
+register_superadmin_notification_settings_routes(app)
+register_superadmin_notifications_routes(app)
+
+
+@app.get("/frontend-assets/assets/<path:filename>")
+def frontend_assets(filename):
+    asset_directory = os.path.join(
+        current_app.config["FRONTEND_DIST_DIR"],
+        "assets",
+    )
+    return send_from_directory(asset_directory, filename)
+
+
+@app.route('/super_admin/dashboard')
+def super_admin_dashboard():
+    return _react_page_response("Super Admin Dashboard | iCare")
+
+
+@app.get('/super_admin/settings')
+def superadmin_settings_page():
+    return _react_page_response("Settings | Super Admin | iCare")
+
+
+@app.get('/super_admin/admins/register')
+def super_admin_admin_registration():
+    return _react_page_response("Admin Accounts | Super Admin | iCare")
+
+
+ADMIN_ACCOUNTS_PAGE_SIZE = 100
+ADMIN_ACCOUNTS_SEARCH_MAX_LENGTH = 100
+SUPERADMIN_TEACHER_PAGE_SIZE = 100
+SUPERADMIN_TEACHER_SEARCH_MAX_LENGTH = 100
+MAX_SAFE_INTEGER = 9_007_199_254_740_991
+SUPERADMIN_TEACHER_FIELDS = frozenset({
+    "id",
+    "username",
+    "role",
+    "status",
+    "created_at",
+})
+
+
+def _superadmin_teacher_json_response(payload, status=200):
+    response = jsonify(payload)
+    response.status_code = status
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+def _is_valid_teacher_record_shape(row):
+    if not isinstance(row, dict) or set(row) != SUPERADMIN_TEACHER_FIELDS:
+        return False
+    if any(
+        not isinstance(row.get(field), str)
+        for field in SUPERADMIN_TEACHER_FIELDS
+    ):
+        return False
+    try:
+        UUID(row["id"])
+        datetime.fromisoformat(row["created_at"].replace("Z", "+00:00"))
+    except (ValueError, OverflowError):
+        return False
+    return True
 
 
 
 @app.route('/super_admin/admins')
-@superadmin_required
 def superadmins_admins():
-    search_query = request.args.get('search', '').strip().lower()
+    return _react_page_response("Admin Accounts | Super Admin | iCare")
 
-    res = supabase.table("users") \
-        .select("*") \
-        .eq("role", "Admin") \
-        .order("created_at", desc=True) \
-        .execute()
 
-    admins = res.data or []
+@app.get("/api/superadmin/admins")
+def superadmin_admin_accounts_api():
+    search_query = request.args.get("search", "").strip()
+    if len(search_query) > ADMIN_ACCOUNTS_SEARCH_MAX_LENGTH:
+        return jsonify(
+            error=(
+                "Search usernames with "
+                f"{ADMIN_ACCOUNTS_SEARCH_MAX_LENGTH} characters or fewer."
+            )
+        ), 400
 
-    if search_query:
-        admins = [
-            a for a in admins
-            if search_query in a["username"].lower()
-            or search_query in f"{a['first_name']} {a['surname']}".lower()
-        ]
+    requested_page = request.args.get("page", 1, type=int) or 1
+    page = max(1, requested_page)
+    max_page = (2_147_483_647 // ADMIN_ACCOUNTS_PAGE_SIZE) + 1
+    page = min(page, max_page)
+    offset = (page - 1) * ADMIN_ACCOUNTS_PAGE_SIZE
+    provider = current_app.extensions.get("icare_auth_provider")
+    access_token = session.get("access_token")
+    if provider is None or not isinstance(access_token, str) or not access_token:
+        return jsonify(error="Admin accounts are unavailable."), 503
 
-    return render_template(
-        "SUPERADMIN/superadmins_admins.html",
-        admins=admins,
-        search_query=search_query,
-        active_page="admins"
+    try:
+        response = (
+            provider.create_user_scoped_client(access_token)
+            .rpc(
+                "superadmin_admin_accounts",
+                {
+                    "p_search": search_query or None,
+                    "p_page_size": ADMIN_ACCOUNTS_PAGE_SIZE + 1,
+                    "p_offset": offset,
+                },
+            )
+            .execute()
+        )
+    except Exception:
+        return jsonify(error="Admin accounts are unavailable."), 503
+
+    rows = getattr(response, "data", None)
+    if not isinstance(rows, list) or len(rows) > ADMIN_ACCOUNTS_PAGE_SIZE + 1:
+        return jsonify(error="Admin accounts are unavailable."), 503
+
+    admins = []
+    for row in rows:
+        if not isinstance(row, dict) or any(
+            not isinstance(row.get(field), str)
+            for field in ("id", "username", "role", "status", "created_at")
+        ):
+            return jsonify(error="Admin accounts are unavailable."), 503
+        if row["role"] != "Admin" or row["status"] not in {"active", "inactive"}:
+            return jsonify(error="Admin accounts are unavailable."), 503
+        admins.append({
+            field: row[field]
+            for field in ("id", "username", "role", "status", "created_at")
+        })
+
+    return jsonify(
+        data=admins[:ADMIN_ACCOUNTS_PAGE_SIZE],
+        pagination={
+            "page": page,
+            "pageSize": ADMIN_ACCOUNTS_PAGE_SIZE,
+            "hasPrevious": page > 1,
+            "hasNext": len(admins) > ADMIN_ACCOUNTS_PAGE_SIZE,
+        },
+        search=search_query,
     )
 
 
 
 @app.post('/super_admin/admins/<int:uid>/reset')
-@superadmin_required
 def superadmin_reset_admin_password(uid):
-    supabase.table("users").update({
-        "password": generate_password_hash("password123")
-    }).eq("id", uid).execute()
-
-    flash("Password reset to 'password123'.", "success")
-    return redirect(url_for("superadmins_admins"))
+    return _database_unavailable()
 
 
 @app.post("/super_admin/admins/<int:uid>/toggle")
-@superadmin_required
 def superadmin_toggle_admin(uid):
-
-    # Fetch admin
-    admin = supabase.table("users").select("*").eq("id", uid).single().execute().data
-
-    new_role = "InactiveAdmin" if admin["role"] == "Admin" else "Admin"
-
-    supabase.table("users").update({"role": new_role}).eq("id", uid).execute()
-
-    flash("Admin status changed.", "info")
-    return redirect(url_for("superadmins_admins"))
+    return _database_unavailable()
 
 
 @app.route("/superadmin/view_admin/<int:uid>")
-@superadmin_required
 def superadmin_view_admin(uid):
-
-    # Fetch account from user table
-    admin = supabase.table("users") \
-        .select("*") \
-        .eq("id", uid) \
-        .single() \
-        .execute().data
-
-    if not admin:
-        flash("Admin not found.", "danger")
-        return redirect(url_for("superadmins_admins"))
-
-    # Fetch admin details safely
-    details_res = supabase.table("admin_details") \
-        .select("*") \
-        .eq("user_id", uid) \
-        .maybe_single() \
-        .execute()
-
-    details = details_res.data if details_res and details_res.data else {}
-
-    return render_template(
-        "SUPERADMIN/view_admin.html",
-        admin=admin,
-        details=details
-    )
+    return _react_page_response("Admin information | Super Admin | iCare")
 
 
 
 
 @app.post("/superadmin/archive_admin/<int:uid>")
-@superadmin_required
 def superadmin_archive_admin(uid):
-    supabase.table("users").update({"role": "InactiveAdmin"}).eq("id", uid).execute()
-
-    flash("Admin archived successfully.", "warning")
-    return redirect(url_for('superadmins_admins'))
+    return _database_unavailable()
 
 
 
 @app.post("/superadmin/restore_admin/<int:uid>")
-@superadmin_required
 def superadmin_restore_admin(uid):
-    supabase.table("users").update({"role": "Admin"}).eq("id", uid).execute()
-
-    flash("Admin restored successfully.", "success")
-    return redirect(url_for("superadmin_archived_admins"))
+    return _database_unavailable()
 
 
 @app.route("/superadmin/archived_admins")
-@superadmin_required
 def superadmin_archived_admins():
-
-    admins = supabase.table("users") \
-        .select("*") \
-        .eq("role", "InactiveAdmin") \
-        .execute().data
-
-    # Convert created_at to datetime
-    for a in admins:
-        if a.get("created_at"):
-            a["created_at_obj"] = to_date(a["created_at"])
-        else:
-            a["created_at_obj"] = None
-
-    return render_template("SUPERADMIN/superadmin_archived_admins.html", admins=admins)
+    return _react_page_response("Archived Admins | Super Admin | iCare")
 
 
 
 
 @app.post("/superadmin/delete_admin/<int:uid>")
-@superadmin_required
 def superadmin_delete_admin(uid):
-
-    # Delete admin details
-    supabase.table("admin_details").delete().eq("user_id", uid).execute()
-
-    # Delete admin
-    supabase.table("users").delete().eq("id", uid).execute()
-
-    flash("Admin permanently deleted.", "danger")
-    return redirect(url_for("superadmin_archived_admins"))
+    return _database_unavailable()
 
 
 
 @app.route('/super_admin/teachers')
-@superadmin_required
 def superadmin_teachers():
-    search_query = request.args.get('search', '').strip().lower()
-
-    # Load only ACTIVE teachers
-    res = supabase.table("teachers") \
-        .select("*") \
-        .eq("status", "Active") \
-        .order("created_at", desc=True) \
-        .execute()
-
-    teachers = res.data or []
-
-    # Apply search filter manually
-    if search_query:
-        teachers = [
-            t for t in teachers
-            if search_query in t["username"].lower()
-            or search_query in t["email"].lower()
-            or search_query in t["mobile_number"].lower()
-            or search_query in f"{t['first_name']} {t['surname']}".lower()
-        ]
-
-    return render_template(
-        'SUPERADMIN/superadmin_teachers.html',
-        teachers=teachers,
-        search_query=search_query,
-        active_page='teachers'
-    )
+    return _react_page_response("Teachers | Super Admin | iCare")
 
 
 
 @app.route('/superadmin/archived_teachers')
-@superadmin_required
 def superadmin_archived_teachers():
-
-    res = supabase.table("teachers") \
-        .select("*") \
-        .eq("status", "Archived") \
-        .order("created_at", desc=True) \
-        .execute()
-
-    teachers = res.data or []
-
-    return render_template("SUPERADMIN/archived_teacher.html", teachers=teachers)
+    return _react_page_response("Archived Teachers | Super Admin | iCare")
 
 
 @app.post('/superadmin/archive_teacher/<int:id>')
-@superadmin_required
 def superadmin_archive_teacher(id):
-
-    supabase.table("teachers") \
-        .update({"status": "Archived"}) \
-        .eq("id", id) \
-        .execute()
-
-    flash("Teacher archived successfully.", "info")
-    return redirect(url_for('superadmin_teachers'))
+    return _database_unavailable()
 
 
 @app.post('/superadmin/restore_teacher/<int:id>')
-@superadmin_required
 def superadmin_restore_teacher(id):
-
-    supabase.table("teachers") \
-        .update({"status": "Active"}) \
-        .eq("id", id) \
-        .execute()
-
-    flash("Teacher restored successfully!", "success")
-    return redirect(url_for('superadmin_archived_teachers'))
+    return _database_unavailable()
 
 
 @app.post('/superadmin/delete_teacher_permanent/<int:id>')
-@superadmin_required
 def superadmin_delete_teacher_permanent(id):
-
-    supabase.table("teachers") \
-        .delete() \
-        .eq("id", id) \
-        .execute()
-
-    flash("Teacher permanently deleted.", "danger")
-    return redirect(url_for('superadmin_archived_teachers'))
+    return _database_unavailable()
 
 
 
 @app.post('/superadmin_delete_teacher/<int:id>')
-@superadmin_required
 def superadmin_delete_teacher(id):
+    return _database_unavailable()
 
-    supabase.table("teachers") \
-        .delete() \
-        .eq("id", id) \
-        .execute()
 
-    flash("Teacher deleted successfully.", "success")
-    return redirect(url_for('superadmin_teachers'))
+@app.get("/api/superadmin/teachers")
+def superadmin_teacher_records_api():
+    view = request.args.get("view", "active")
+    if view not in {"active", "archived"}:
+        return _superadmin_teacher_json_response(
+            {"error": "Choose active or archived teachers."},
+            400,
+        )
+
+    search_query = request.args.get("search", "").strip()
+    if len(search_query) > SUPERADMIN_TEACHER_SEARCH_MAX_LENGTH:
+        return _superadmin_teacher_json_response(
+            {
+                "error": (
+                    "Search usernames with "
+                    f"{SUPERADMIN_TEACHER_SEARCH_MAX_LENGTH} characters or fewer."
+                )
+            },
+            400,
+        )
+
+    requested_page = request.args.get("page", default=1, type=int)
+    page = max(1, requested_page or 1)
+    max_page = (MAX_SAFE_INTEGER // SUPERADMIN_TEACHER_PAGE_SIZE) + 1
+    page = min(page, max_page)
+    offset = (page - 1) * SUPERADMIN_TEACHER_PAGE_SIZE
+
+    provider = current_app.extensions.get("icare_auth_provider")
+    access_token = session.get("access_token")
+    if provider is None or not isinstance(access_token, str) or not access_token:
+        return _superadmin_teacher_json_response(
+            {"error": "Teacher records are unavailable."},
+            503,
+        )
+
+    try:
+        response = (
+            provider.create_user_scoped_client(access_token)
+            .rpc(
+                "superadmin_teacher_records",
+                {
+                    "p_view": view,
+                    "p_search": search_query or None,
+                    "p_page_size": SUPERADMIN_TEACHER_PAGE_SIZE + 1,
+                    "p_offset": offset,
+                },
+            )
+            .execute()
+        )
+    except Exception:
+        return _superadmin_teacher_json_response(
+            {"error": "Teacher records are unavailable."},
+            503,
+        )
+
+    rows = getattr(response, "data", None)
+    if not isinstance(rows, list) or len(rows) > SUPERADMIN_TEACHER_PAGE_SIZE + 1:
+        return _superadmin_teacher_json_response(
+            {"error": "Teacher records are unavailable."},
+            503,
+        )
+
+    allowed_statuses = {"active", "inactive"} if view == "active" else {"archived"}
+    teachers = []
+    for row in rows:
+        if (
+            not _is_valid_teacher_record_shape(row)
+            or row["role"] != "Teacher"
+            or row["status"] not in allowed_statuses
+        ):
+            return _superadmin_teacher_json_response(
+                {"error": "Teacher records are unavailable."},
+                503,
+            )
+        teachers.append({
+            field: row[field]
+            for field in SUPERADMIN_TEACHER_FIELDS
+        })
+
+    return _superadmin_teacher_json_response({
+        "data": teachers[:SUPERADMIN_TEACHER_PAGE_SIZE],
+        "pagination": {
+            "page": page,
+            "pageSize": SUPERADMIN_TEACHER_PAGE_SIZE,
+            "hasPrevious": page > 1,
+            "hasNext": len(teachers) > SUPERADMIN_TEACHER_PAGE_SIZE,
+        },
+        "search": search_query,
+        "view": view,
+    })
+
+
+@app.get("/api/superadmin/teachers/<uuid:teacher_id>")
+def superadmin_teacher_record_api(teacher_id):
+    provider = current_app.extensions.get("icare_auth_provider")
+    access_token = session.get("access_token")
+    if provider is None or not isinstance(access_token, str) or not access_token:
+        return _superadmin_teacher_json_response(
+            {"error": "Teacher details are unavailable."},
+            503,
+        )
+
+    try:
+        response = (
+            provider.create_user_scoped_client(access_token)
+            .rpc(
+                "superadmin_teacher_record",
+                {"p_teacher_id": str(teacher_id)},
+            )
+            .execute()
+        )
+    except Exception:
+        return _superadmin_teacher_json_response(
+            {"error": "Teacher details are unavailable."},
+            503,
+        )
+
+    rows = getattr(response, "data", None)
+    if not isinstance(rows, list) or len(rows) > 1:
+        return _superadmin_teacher_json_response(
+            {"error": "Teacher details are unavailable."},
+            503,
+        )
+    if not rows:
+        return _superadmin_teacher_json_response(
+            {"error": "Teacher record not found."},
+            404,
+        )
+
+    row = rows[0]
+    if not _is_valid_teacher_record_shape(row):
+        return _superadmin_teacher_json_response(
+            {"error": "Teacher details are unavailable."},
+            503,
+        )
+    if row["role"] != "Teacher":
+        return _superadmin_teacher_json_response(
+            {"error": "Teacher record not found."},
+            404,
+        )
+    if row["status"] not in {"active", "inactive", "archived"}:
+        return _superadmin_teacher_json_response(
+            {"error": "Teacher details are unavailable."},
+            503,
+        )
+    if UUID(row["id"]) != teacher_id:
+        return _superadmin_teacher_json_response(
+            {"error": "Teacher details are unavailable."},
+            503,
+        )
+
+    return _superadmin_teacher_json_response({
+        "data": {
+            field: row[field]
+            for field in SUPERADMIN_TEACHER_FIELDS
+        }
+    })
 
 
 @app.route('/superadmin/view_teacher/<int:id>')
-@superadmin_required
 def superadmin_view_teacher(id):
+    return _react_page_response("Teacher information | Super Admin | iCare")
 
-    teacher_res = supabase.table("teachers") \
-        .select("*") \
-        .eq("id", id) \
-        .single() \
-        .execute()
 
-    teacher = teacher_res.data
+@app.route("/superadmin/view_teacher/<uuid:teacher_id>")
+def superadmin_view_teacher_live(teacher_id):
+    return _react_page_response("Teacher information | Super Admin | iCare")
 
-    if not teacher:
-        flash("Teacher not found.", "danger")
-        return redirect(url_for("superadmin_teachers"))
-
-    return render_template("SUPERADMIN/view_teacher.html", teacher=teacher)
 
 @app.route('/super_admin/students')
-@superadmin_required
 def superadmin_students():
-    selected_year = request.args.get("year", "").strip()
-    search_query = request.args.get("search", "").strip().lower()
-
-    # -------------------------------------------
-    # 1️⃣ Load ALL non-archived students
-    # -------------------------------------------
-    students_res = supabase.table("admin_student") \
-        .select("*") \
-        .neq("status", "Archived") \
-        .order("created_at", desc=True) \
-        .execute()
-
-    students = students_res.data or []
-
-    # -------------------------------------------
-    # 2️⃣ Build a distinct list of enrollment years
-    # -------------------------------------------
-    years = []
-    for s in students:
-        if s.get("enrolled_at"):
-            year = str(s["enrolled_at"])[:4]  # Extract YYYY
-            if year not in years:
-                years.append(year)
-
-    years.sort(reverse=True)
-
-    # -------------------------------------------
-    # 3️⃣ YEAR FILTER
-    # -------------------------------------------
-    if selected_year:
-        students = [
-            s for s in students
-            if s.get("enrolled_at") and str(s["enrolled_at"])[:4] == selected_year
-        ]
-
-    # -------------------------------------------
-    # 4️⃣ SEARCH FILTER
-    # -------------------------------------------
-    if search_query:
-        students = [
-            s for s in students
-            if search_query in f"{s['first_name']} {s['last_name']}".lower()
-            or search_query in (s.get("section") or "").lower()
-            or search_query in (s.get("status") or "").lower()
-        ]
-
-    # -------------------------------------------
-    # 5️⃣ Render
-    # -------------------------------------------
-    return render_template(
-        "SUPERADMIN/superadmin_students.html",
-        students=students,
-        years=years,
-        selected_year=selected_year,
-        search_query=search_query
-    )
+    return _react_page_response("Students | Super Admin | iCare")
 
 
 
 @app.route("/superadmin/students/<int:sid>", methods=["GET"])
-@superadmin_required
 def superadmin_view_student(sid):
-
-    res = supabase.table("admin_student") \
-        .select("*") \
-        .eq("id", sid) \
-        .single() \
-        .execute()
-
-    student = res.data
-
-    if not student:
-        flash("Student not found.", "danger")
-        return redirect(url_for("superadmin_students"))
-
-    return render_template(
-        "SUPERADMIN/superadmin_student_view.html",
-        student=student,
-    )
+    return _react_page_response("Student information | Super Admin | iCare")
 
 
 
 @app.route("/superadmin/students/archived", methods=["GET"])
-@superadmin_required
 def superadmin_students_archived():
-
-    year = request.args.get("year", "").strip()
-    search = request.args.get("search", "").strip().lower()
-
-    # --------------------------------------------------
-    # 1️⃣ Load ALL archived students
-    # --------------------------------------------------
-    res = supabase.table("admin_student") \
-        .select("*") \
-        .eq("status", "Archived") \
-        .order("last_name", desc=False) \
-        .order("first_name", desc=False) \
-        .execute()
-
-    students = res.data or []
-
-    # --------------------------------------------------
-    # 2️⃣ Build list of distinct enrollment years
-    # --------------------------------------------------
-    years = []
-    for s in students:
-        if s.get("enrolled_at"):
-            y = str(s["enrolled_at"])[:4]   # extract YYYY
-            if y not in years:
-                years.append(y)
-
-    years.sort()
-
-    # --------------------------------------------------
-    # 3️⃣ FILTER BY YEAR
-    # --------------------------------------------------
-    if year:
-        students = [
-            s for s in students
-            if s.get("enrolled_at") and str(s["enrolled_at"])[:4] == year
-        ]
-
-    # --------------------------------------------------
-    # 4️⃣ FILTER BY SEARCH QUERY
-    # --------------------------------------------------
-    if search:
-        students = [
-            s for s in students
-            if search in s["first_name"].lower()
-            or search in s["last_name"].lower()
-            or search in f"{s['first_name']} {s['last_name']}".lower()
-        ]
-
-    # --------------------------------------------------
-    # 5️⃣ Render Template
-    # --------------------------------------------------
-    return render_template(
-        "SUPERADMIN/superadmin_students_archived.html",
-        students=students,
-        years=years,
-        selected_year=year or "",
-        search_query=search
-    )
+    return _react_page_response("Archived Students | Super Admin | iCare")
 
 @app.post("/superadmin/students/<int:sid>/archive")
 def superadmin_archive_student(sid):
-    # Fetch student from Supabase
-    student_res = supabase.table("admin_student").select("*").eq("id", sid).single().execute()
-    student = student_res.data
-
-    if not student:
-        flash("Student not found.", "danger")
-        return redirect(url_for("superadmin_students"))
-
-    if student["status"] == "Archived":
-        flash("Student is already archived.", "info")
-    else:
-        supabase.table("admin_student").update({"status": "Archived"}).eq("id", sid).execute()
-        flash(f"{student['first_name']} {student['last_name']} archived successfully.", "warning")
-
-    return redirect(url_for("superadmin_students"))
+    return _database_unavailable()
 
 
 
 @app.post('/super_admin/students/<int:sid>/toggle_graduated')
-@superadmin_required
 def superadmin_toggle_graduated(sid):
-    # Fetch record from old "students" table
-    res = supabase.table("students").select("*").eq("id", sid).single().execute()
-    s = res.data
-
-    if not s:
-        flash("Student not found.", "danger")
-        return redirect(url_for('superadmin_students'))
-
-    # Toggle graduated flag
-    new_status = not s.get("graduated", False)
-
-    supabase.table("students").update({"graduated": new_status}).eq("id", sid).execute()
-
-    flash(f"{s['name']} graduated status updated.", "success")
-    return redirect(url_for('superadmin_students'))
+    return _database_unavailable()
 
 
 @app.post('/superadmin_delete_student/<int:sid>')
-@superadmin_required
 def superadmin_delete_student(sid):
+    return _database_unavailable()
 
-    # Fetch student
-    res = supabase.table("admin_student").select("*").eq("id", sid).single().execute()
-    student = res.data
 
-    if not student:
-        flash("Student not found.", "danger")
-        return redirect(url_for('superadmin_students'))
-
-    user_id = student["user_id"]
-
-    # Delete linked user account
-    if user_id:
-        supabase.table("users").delete().eq("id", user_id).execute()
-
-    # Delete AdminStudent record
-    supabase.table("admin_student").delete().eq("id", sid).execute()
-
-    flash(f"Student {student['first_name']} {student['last_name']} has been deleted.", "success")
-    return redirect(url_for('superadmin_students'))
+@app.get('/super_admin/games-activities')
+def superadmin_games_activities():
+    return _react_page_response("Games & Activities | Super Admin | iCare")
 
 
 @app.route('/super_admin/gamified')
-@superadmin_required
 def superadmin_gamified():
-
-    res = supabase.table("activity") \
-        .select("*") \
-        .order("created_at", desc=True) \
-        .execute()
-
-    activities = res.data or []
-
-    return render_template(
-        'SUPERADMIN/superadmin_gamified.html',
-        activities=activities,
-        active_page='gamified'
-    )
+    return _react_page_response("Activity Records | Super Admin | iCare")
 
 
 @app.route('/super_admin/gamified/<int:aid>/update', methods=['POST'])
-@superadmin_required
 def superadmin_update_activity(aid):
-
-    progress = int(request.form.get("progress", 0))
-    score = int(request.form.get("score", 0))
-
-    supabase.table("activity").update({
-        "progress": progress,
-        "score": score
-    }).eq("id", aid).execute()
-
-    flash("Activity updated.", "success")
-    return redirect(url_for('superadmin_gamified'))
+    return _database_unavailable()
 
 
 @app.route('/superadmin/api/barangays')
-@superadmin_required
 def api_barangays():
     json_path = os.path.join(current_app.root_path, 'static', 'data', 'laguna_address.json')
 
@@ -3276,2802 +2566,177 @@ def api_barangays():
 # -------------------------------
 # FIXED: REGISTER ADMIN
 @app.post('/super_admin/admins/add')
-@superadmin_required
 def super_admin_register_admin():
-
-    print("\n===== FORM DEBUG =====")
-    for key, value in request.form.items():
-        print(f"{key} = {value}")
-    print("===== END DEBUG =====\n")
-
-    # ------------- GET FORM VALUES -------------
-    first_name = request.form.get("first_name", "").strip()
-    middle_name = request.form.get("middle_name", "").strip()
-    surname = request.form.get("surname", "").strip()
-
-    birth_date_str = request.form.get("birth_date", "").strip()
-    gender = request.form.get("gender", "").strip()
-    mobile = request.form.get("mobile", "").strip()
-    email = request.form.get("email", "").strip()
-
-    username = request.form.get("username", "").strip()
-    password = request.form.get("password", "")
-    confirm_password = request.form.get("confirm_password", "")
-
-    barangay = request.form.get("barangay", "").strip()
-    street = request.form.get("street", "").strip()
-    age = request.form.get("age", "").strip()
-
-    # ------------- PROFILE IMAGE -------------
-    profile_file = request.files.get("profile_image")
-    profile_filename = None
-
-    if profile_file and profile_file.filename.strip():
-        safe = secure_filename(profile_file.filename)
-        profile_filename = f"{first_name.lower()}_{surname.lower()}_{safe}"
-        save_path = os.path.join(app.config["ADMIN_UPLOAD_FOLDER"], profile_filename)
-        profile_file.save(save_path)
-
-    # ------------- REQUIRED CHECKS -------------
-    required = {
-        "First name": first_name,
-        "Surname": surname,
-        "Email": email,
-        "Mobile": mobile,
-        "Barangay": barangay
-    }
-
-    missing = [k for k, v in required.items() if not v]
-    if missing:
-        flash("Missing: " + ", ".join(missing), "warning")
-        return redirect(url_for("superadmins_admins"))
-
-    # ------------- UNIQUE USERNAME BUILDER -------------
-    base = (username or f"{first_name}{surname}").lower()
-    base = re.sub(r"[^a-z0-9]", "", base)
-
-    candidate = base
-    counter = 1
-
-    while True:
-        exists = supabase.table("users").select("id").eq("username", candidate).execute().data
-        if not exists:
-            break
-        candidate = f"{base}{counter}"
-        counter += 1
-
-    username = candidate
-
-    # ------------- PASSWORD VALIDATION -------------
-    if not password or password != confirm_password or len(password) < 6:
-        flash("Password invalid or does not match.", "danger")
-        return redirect(url_for("superadmins_admins"))
-
-    hashed_pw = generate_password_hash(password)
-
-    # ------------- BIRTH DATE HANDLING -------------
-    birth_date_iso = None
-    if birth_date_str:
-        try:
-            birth_date_iso = datetime.strptime(birth_date_str, "%Y-%m-%d").date().isoformat()
-        except:
-            birth_date_iso = None
-
-    # ------------- INSERT INTO USER TABLE -------------
-    user_res = supabase.table("users").insert({
-        "first_name": first_name,
-        "middle_name": middle_name,
-        "surname": surname,
-        "email": email,
-        "username": username,
-        "password": hashed_pw,
-        "role": "Admin",
-        "age": age or None,
-        "address": ", ".join([street, barangay])
-    }).execute()
-
-    if not user_res.data:
-        flash("Failed to create admin user.", "danger")
-        return redirect(url_for("superadmins_admins"))
-
-    new_user_id = user_res.data[0]["id"]
-
-    # ------------- INSERT INTO ADMIN DETAILS -------------
-    details_res = supabase.table("admin_details").insert({
-        "user_id": new_user_id,
-        "birth_date": birth_date_iso,
-        "mobile": mobile,
-        "age": age or None,
-        "gender": gender,
-        "barangay": barangay,
-        "street": street,
-        "profile_image": profile_filename
-    }).execute()
-
-    # FIXED ❗ — No ".error" attribute. Use `.data` to detect failure.
-    if not details_res.data:
-        print("ADMIN DETAILS INSERT FAILED:", details_res)
-
-    flash("Admin created successfully!", "success")
-    return redirect(url_for("superadmins_admins"))
+    return _database_unavailable()
 
 
 @app.post('/api/mobile/superadmin/register-admin')
 def mobile_superadmin_register_admin():
-    data = request.get_json(silent=True) or {}
-
-    requester_id = data.get("requester_id")
-
-    if not requester_id:
-        return jsonify({
-            "success": False,
-            "message": "Missing requester ID."
-        }), 400
-
-    # Verify requester is SuperAdmin
-    requester_res = (
-        supabase.table("users")
-        .select("id, role")
-        .eq("id", requester_id)
-        .maybe_single()
-        .execute()
-    )
-
-    requester = requester_res.data if requester_res and requester_res.data else None
-
-    if not requester or requester.get("role") != "SuperAdmin":
-        return jsonify({
-            "success": False,
-            "message": "Unauthorized. SuperAdmin only."
-        }), 403
-
-    # Get form values
-    first_name = (data.get("first_name") or "").strip()
-    middle_name = (data.get("middle_name") or "").strip()
-    surname = (data.get("surname") or "").strip()
-
-    birth_date_str = (data.get("birth_date") or "").strip()
-    gender = (data.get("gender") or "").strip()
-    mobile = (data.get("mobile") or "").strip()
-    email = (data.get("email") or "").strip()
-
-    username = (data.get("username") or "").strip()
-    password = data.get("password") or ""
-    confirm_password = data.get("confirm_password") or ""
-
-    barangay = (data.get("barangay") or "").strip()
-    street = (data.get("street") or "").strip()
-    age = data.get("age")
-
-    # Required checks
-    required = {
-        "First name": first_name,
-        "Surname": surname,
-        "Email": email,
-        "Mobile": mobile,
-        "Barangay": barangay,
-        "Password": password,
-        "Confirm password": confirm_password,
-    }
-
-    missing = [key for key, value in required.items() if not value]
-
-    if missing:
-        return jsonify({
-            "success": False,
-            "message": "Missing: " + ", ".join(missing)
-        }), 400
-
-    if password != confirm_password:
-        return jsonify({
-            "success": False,
-            "message": "Passwords do not match."
-        }), 400
-
-    if len(password) < 6:
-        return jsonify({
-            "success": False,
-            "message": "Password must be at least 6 characters."
-        }), 400
-
-    # Unique username builder
-    base = (username or f"{first_name}{surname}").lower()
-    base = re.sub(r"[^a-z0-9]", "", base)
-
-    if not base:
-        base = "admin"
-
-    candidate = base
-    counter = 1
-
-    while True:
-        exists = (
-            supabase.table("users")
-            .select("id")
-            .eq("username", candidate)
-            .execute()
-            .data
-        )
-
-        if not exists:
-            break
-
-        candidate = f"{base}{counter}"
-        counter += 1
-
-    username = candidate
-
-    # Birth date handling
-    birth_date_iso = None
-
-    if birth_date_str:
-        try:
-            birth_date_iso = datetime.strptime(
-                birth_date_str,
-                "%Y-%m-%d"
-            ).date().isoformat()
-        except:
-            birth_date_iso = None
-
-    hashed_pw = generate_password_hash(password)
-
-    try:
-        # Insert into users table
-        user_res = supabase.table("users").insert({
-            "first_name": first_name,
-            "middle_name": middle_name,
-            "surname": surname,
-            "email": email,
-            "username": username,
-            "password": hashed_pw,
-            "role": "Admin",
-            "age": age,
-            "address": ", ".join([street, barangay]),
-            "is_active": True,
-            "created_at": datetime.utcnow().isoformat()
-        }).execute()
-
-        if not user_res.data:
-            return jsonify({
-                "success": False,
-                "message": "Failed to create admin user."
-            }), 500
-
-        new_user_id = user_res.data[0]["id"]
-
-        # Insert into admin_details table
-        details_res = supabase.table("admin_details").insert({
-            "user_id": new_user_id,
-            "birth_date": birth_date_iso,
-            "mobile": mobile,
-            "age": age,
-            "gender": gender,
-            "barangay": barangay,
-            "street": street,
-            "created_at": datetime.utcnow().isoformat()
-        }).execute()
-
-        if not details_res.data:
-            print("ADMIN DETAILS INSERT FAILED:", details_res)
-
-        return jsonify({
-            "success": True,
-            "message": "Admin created successfully.",
-            "admin": {
-                "id": new_user_id,
-                "username": username,
-                "first_name": first_name,
-                "surname": surname,
-                "role": "Admin"
-            }
-        }), 201
-
-    except Exception as e:
-        print("Mobile register admin error:", e)
-
-        return jsonify({
-            "success": False,
-            "message": str(e)
-        }), 500
+    return _database_unavailable()
 
 @app.post('/api/mobile/superadmin/admins/<int:uid>/restore')
 def mobile_superadmin_restore_admin(uid):
-    data = request.get_json(silent=True) or {}
-    requester_id = data.get("requester_id")
-
-    if not requester_id:
-        return jsonify({
-            "success": False,
-            "message": "Missing requester ID."
-        }), 400
-
-    requester_res = (
-        supabase.table("users")
-        .select("id, role")
-        .eq("id", requester_id)
-        .maybe_single()
-        .execute()
-    )
-
-    requester = requester_res.data if requester_res and requester_res.data else None
-
-    if not requester or requester.get("role") != "SuperAdmin":
-        return jsonify({
-            "success": False,
-            "message": "Unauthorized. SuperAdmin only."
-        }), 403
-
-    admin_res = (
-        supabase.table("users")
-        .select("id, role")
-        .eq("id", uid)
-        .maybe_single()
-        .execute()
-    )
-
-    admin = admin_res.data if admin_res and admin_res.data else None
-
-    if not admin:
-        return jsonify({
-            "success": False,
-            "message": "Admin not found."
-        }), 404
-
-    if admin.get("role") != "InactiveAdmin":
-        return jsonify({
-            "success": False,
-            "message": "Only archived admins can be restored."
-        }), 400
-
-    supabase.table("users").update({
-        "role": "Admin"
-    }).eq("id", uid).execute()
-
-    return jsonify({
-        "success": True,
-        "message": "Admin restored successfully."
-    }), 200
+    return _database_unavailable()
 
 
 @app.post('/api/mobile/superadmin/admins/<int:uid>/delete-permanent')
 def mobile_superadmin_delete_admin_permanent(uid):
-    data = request.get_json(silent=True) or {}
-    requester_id = data.get("requester_id")
-
-    if not requester_id:
-        return jsonify({
-            "success": False,
-            "message": "Missing requester ID."
-        }), 400
-
-    requester_res = (
-        supabase.table("users")
-        .select("id, role")
-        .eq("id", requester_id)
-        .maybe_single()
-        .execute()
-    )
-
-    requester = requester_res.data if requester_res and requester_res.data else None
-
-    if not requester or requester.get("role") != "SuperAdmin":
-        return jsonify({
-            "success": False,
-            "message": "Unauthorized. SuperAdmin only."
-        }), 403
-
-    admin_res = (
-        supabase.table("users")
-        .select("id, role")
-        .eq("id", uid)
-        .maybe_single()
-        .execute()
-    )
-
-    admin = admin_res.data if admin_res and admin_res.data else None
-
-    if not admin:
-        return jsonify({
-            "success": False,
-            "message": "Admin not found."
-        }), 404
-
-    if admin.get("role") != "InactiveAdmin":
-        return jsonify({
-            "success": False,
-            "message": "Only archived admins can be deleted permanently."
-        }), 400
-
-    supabase.table("admin_details").delete().eq("user_id", uid).execute()
-    supabase.table("users").delete().eq("id", uid).execute()
-
-    return jsonify({
-        "success": True,
-        "message": "Admin permanently deleted."
-    }), 200
+    return _database_unavailable()
 
 
 @app.post('/api/mobile/superadmin/teachers/<int:teacher_id>/archive')
 def mobile_superadmin_archive_teacher(teacher_id):
-    data = request.get_json(silent=True) or {}
-    requester_id = data.get("requester_id")
-
-    if not requester_id:
-        return jsonify({
-            "success": False,
-            "message": "Missing requester ID."
-        }), 400
-
-    requester_res = (
-        supabase.table("users")
-        .select("id, role")
-        .eq("id", requester_id)
-        .maybe_single()
-        .execute()
-    )
-
-    requester = requester_res.data if requester_res and requester_res.data else None
-
-    if not requester or requester.get("role") != "SuperAdmin":
-        return jsonify({
-            "success": False,
-            "message": "Unauthorized. SuperAdmin only."
-        }), 403
-
-    teacher_res = (
-        supabase.table("teachers")
-        .select("id, status")
-        .eq("id", teacher_id)
-        .maybe_single()
-        .execute()
-    )
-
-    teacher = teacher_res.data if teacher_res and teacher_res.data else None
-
-    if not teacher:
-        return jsonify({
-            "success": False,
-            "message": "Teacher not found."
-        }), 404
-
-    if teacher.get("status") != "Active":
-        return jsonify({
-            "success": False,
-            "message": "Only active teachers can be archived."
-        }), 400
-
-    supabase.table("teachers").update({
-        "status": "Archived"
-    }).eq("id", teacher_id).execute()
-
-    return jsonify({
-        "success": True,
-        "message": "Teacher archived successfully."
-    }), 200
+    return _database_unavailable()
 
 
 @app.post('/api/mobile/superadmin/teachers/<int:teacher_id>/restore')
 def mobile_superadmin_restore_teacher(teacher_id):
-    data = request.get_json(silent=True) or {}
-    requester_id = data.get("requester_id")
-
-    if not requester_id:
-        return jsonify({
-            "success": False,
-            "message": "Missing requester ID."
-        }), 400
-
-    requester_res = (
-        supabase.table("users")
-        .select("id, role")
-        .eq("id", requester_id)
-        .maybe_single()
-        .execute()
-    )
-
-    requester = requester_res.data if requester_res and requester_res.data else None
-
-    if not requester or requester.get("role") != "SuperAdmin":
-        return jsonify({
-            "success": False,
-            "message": "Unauthorized. SuperAdmin only."
-        }), 403
-
-    teacher_res = (
-        supabase.table("teachers")
-        .select("id, status")
-        .eq("id", teacher_id)
-        .maybe_single()
-        .execute()
-    )
-
-    teacher = teacher_res.data if teacher_res and teacher_res.data else None
-
-    if not teacher:
-        return jsonify({
-            "success": False,
-            "message": "Teacher not found."
-        }), 404
-
-    if teacher.get("status") != "Archived":
-        return jsonify({
-            "success": False,
-            "message": "Only archived teachers can be restored."
-        }), 400
-
-    supabase.table("teachers").update({
-        "status": "Active"
-    }).eq("id", teacher_id).execute()
-
-    return jsonify({
-        "success": True,
-        "message": "Teacher restored successfully."
-    }), 200
+    return _database_unavailable()
 
 
 @app.post('/api/mobile/superadmin/teachers/<int:teacher_id>/delete-permanent')
 def mobile_superadmin_delete_teacher_permanent(teacher_id):
-    data = request.get_json(silent=True) or {}
-    requester_id = data.get("requester_id")
-
-    if not requester_id:
-        return jsonify({
-            "success": False,
-            "message": "Missing requester ID."
-        }), 400
-
-    requester_res = (
-        supabase.table("users")
-        .select("id, role")
-        .eq("id", requester_id)
-        .maybe_single()
-        .execute()
-    )
-
-    requester = requester_res.data if requester_res and requester_res.data else None
-
-    if not requester or requester.get("role") != "SuperAdmin":
-        return jsonify({
-            "success": False,
-            "message": "Unauthorized. SuperAdmin only."
-        }), 403
-
-    teacher_res = (
-        supabase.table("teachers")
-        .select("id, status")
-        .eq("id", teacher_id)
-        .maybe_single()
-        .execute()
-    )
-
-    teacher = teacher_res.data if teacher_res and teacher_res.data else None
-
-    if not teacher:
-        return jsonify({
-            "success": False,
-            "message": "Teacher not found."
-        }), 404
-
-    if teacher.get("status") != "Archived":
-        return jsonify({
-            "success": False,
-            "message": "Only archived teachers can be deleted permanently."
-        }), 400
-
-    supabase.table("teachers").delete().eq("id", teacher_id).execute()
-
-    return jsonify({
-        "success": True,
-        "message": "Teacher permanently deleted."
-    }), 200
+    return _database_unavailable()
 
 
 @app.post('/api/mobile/superadmin/students/<int:student_id>/archive')
 def mobile_superadmin_archive_student(student_id):
-    data = request.get_json(silent=True) or {}
-    requester_id = data.get("requester_id")
-
-    if not requester_id:
-        return jsonify({
-            "success": False,
-            "message": "Missing requester ID."
-        }), 400
-
-    requester_res = (
-        supabase.table("users")
-        .select("id, role")
-        .eq("id", requester_id)
-        .maybe_single()
-        .execute()
-    )
-
-    requester = requester_res.data if requester_res and requester_res.data else None
-
-    if not requester or requester.get("role") != "SuperAdmin":
-        return jsonify({
-            "success": False,
-            "message": "Unauthorized. SuperAdmin only."
-        }), 403
-
-    student_res = (
-        supabase.table("admin_student")
-        .select("id, status")
-        .eq("id", student_id)
-        .maybe_single()
-        .execute()
-    )
-
-    student = student_res.data if student_res and student_res.data else None
-
-    if not student:
-        return jsonify({
-            "success": False,
-            "message": "Student not found."
-        }), 404
-
-    if student.get("status") == "Archived":
-        return jsonify({
-            "success": False,
-            "message": "Student is already archived."
-        }), 400
-
-    supabase.table("admin_student").update({
-        "status": "Archived"
-    }).eq("id", student_id).execute()
-
-    return jsonify({
-        "success": True,
-        "message": "Student archived successfully."
-    }), 200
+    return _database_unavailable()
 
 
 @app.post('/api/mobile/superadmin/students/<int:student_id>/delete-permanent')
 def mobile_superadmin_delete_student_permanent(student_id):
-    data = request.get_json(silent=True) or {}
-    requester_id = data.get("requester_id")
-
-    if not requester_id:
-        return jsonify({
-            "success": False,
-            "message": "Missing requester ID."
-        }), 400
-
-    requester_res = (
-        supabase.table("users")
-        .select("id, role")
-        .eq("id", requester_id)
-        .maybe_single()
-        .execute()
-    )
-
-    requester = requester_res.data if requester_res and requester_res.data else None
-
-    if not requester or requester.get("role") != "SuperAdmin":
-        return jsonify({
-            "success": False,
-            "message": "Unauthorized. SuperAdmin only."
-        }), 403
-
-    student_res = (
-        supabase.table("admin_student")
-        .select("*")
-        .eq("id", student_id)
-        .maybe_single()
-        .execute()
-    )
-
-    student = student_res.data if student_res and student_res.data else None
-
-    if not student:
-        return jsonify({
-            "success": False,
-            "message": "Student not found."
-        }), 404
-
-    if student.get("status") != "Archived":
-        return jsonify({
-            "success": False,
-            "message": "Only archived students can be deleted permanently."
-        }), 400
-
-    user_id = student.get("user_id")
-
-    # Delete linked user account if present
-    if user_id:
-        supabase.table("users").delete().eq("id", user_id).execute()
-
-    # Delete admin_student record
-    supabase.table("admin_student").delete().eq("id", student_id).execute()
-
-    return jsonify({
-        "success": True,
-        "message": "Student permanently deleted."
-    }), 200
+    return _database_unavailable()
 
 
 @app.post('/api/mobile/superadmin/activities/<int:activity_id>/update')
 def mobile_superadmin_update_activity(activity_id):
-    data = request.get_json(silent=True) or {}
-    requester_id = data.get("requester_id")
-
-    if not requester_id:
-        return jsonify({
-            "success": False,
-            "message": "Missing requester ID."
-        }), 400
-
-    requester_res = (
-        supabase.table("users")
-        .select("id, role")
-        .eq("id", requester_id)
-        .maybe_single()
-        .execute()
-    )
-
-    requester = requester_res.data if requester_res and requester_res.data else None
-
-    if not requester or requester.get("role") != "SuperAdmin":
-        return jsonify({
-            "success": False,
-            "message": "Unauthorized. SuperAdmin only."
-        }), 403
-
-    progress = data.get("progress")
-    score = data.get("score")
-
-    try:
-        progress = int(progress) if progress is not None else 0
-        score = int(score) if score is not None else 0
-    except:
-        return jsonify({
-            "success": False,
-            "message": "Progress and score must be numbers."
-        }), 400
-
-    if progress < 0 or progress > 100:
-        return jsonify({
-            "success": False,
-            "message": "Progress must be between 0 and 100."
-        }), 400
-
-    activity_res = (
-        supabase.table("activity")
-        .select("id")
-        .eq("id", activity_id)
-        .maybe_single()
-        .execute()
-    )
-
-    activity = activity_res.data if activity_res and activity_res.data else None
-
-    if not activity:
-        return jsonify({
-            "success": False,
-            "message": "Activity not found."
-        }), 404
-
-    supabase.table("activity").update({
-        "progress": progress,
-        "score": score,
-        "updated_at": datetime.utcnow().isoformat()
-    }).eq("id", activity_id).execute()
-
-    return jsonify({
-        "success": True,
-        "message": "Activity updated successfully."
-    }), 200
+    return _database_unavailable()
 
 
 @app.post('/api/mobile/admin/teachers/<int:teacher_id>/archive')
 def mobile_admin_archive_teacher(teacher_id):
-    data = request.get_json(silent=True) or {}
-    requester_id = data.get("requester_id")
-
-    if not requester_id:
-        return jsonify({
-            "success": False,
-            "message": "Missing requester ID."
-        }), 400
-
-    requester_res = (
-        supabase.table("users")
-        .select("id, role")
-        .eq("id", requester_id)
-        .maybe_single()
-        .execute()
-    )
-
-    requester = requester_res.data if requester_res and requester_res.data else None
-
-    if not requester or requester.get("role") not in ["Admin", "SuperAdmin"]:
-        return jsonify({
-            "success": False,
-            "message": "Unauthorized. Admin only."
-        }), 403
-
-    teacher_res = (
-        supabase.table("teachers")
-        .select("id, status")
-        .eq("id", teacher_id)
-        .maybe_single()
-        .execute()
-    )
-
-    teacher = teacher_res.data if teacher_res and teacher_res.data else None
-
-    if not teacher:
-        return jsonify({
-            "success": False,
-            "message": "Teacher not found."
-        }), 404
-
-    if teacher.get("status") == "Archived":
-        return jsonify({
-            "success": False,
-            "message": "Teacher is already archived."
-        }), 400
-
-    supabase.table("teachers").update({
-        "status": "Archived"
-    }).eq("id", teacher_id).execute()
-
-    return jsonify({
-        "success": True,
-        "message": "Teacher archived successfully."
-    }), 200
+    return _database_unavailable()
 
 
 @app.post('/api/mobile/admin/teachers/<int:teacher_id>/delete')
 def mobile_admin_delete_teacher(teacher_id):
-    data = request.get_json(silent=True) or {}
-    requester_id = data.get("requester_id")
-
-    if not requester_id:
-        return jsonify({
-            "success": False,
-            "message": "Missing requester ID."
-        }), 400
-
-    requester_res = (
-        supabase.table("users")
-        .select("id, role")
-        .eq("id", requester_id)
-        .maybe_single()
-        .execute()
-    )
-
-    requester = requester_res.data if requester_res and requester_res.data else None
-
-    if not requester or requester.get("role") not in ["Admin", "SuperAdmin"]:
-        return jsonify({
-            "success": False,
-            "message": "Unauthorized. Admin only."
-        }), 403
-
-    teacher_res = (
-        supabase.table("teachers")
-        .select("id")
-        .eq("id", teacher_id)
-        .maybe_single()
-        .execute()
-    )
-
-    teacher = teacher_res.data if teacher_res and teacher_res.data else None
-
-    if not teacher:
-        return jsonify({
-            "success": False,
-            "message": "Teacher not found."
-        }), 404
-
-    supabase.table("teachers").delete().eq("id", teacher_id).execute()
-
-    return jsonify({
-        "success": True,
-        "message": "Teacher deleted successfully."
-    }), 200
+    return _database_unavailable()
 
 
 @app.post('/api/mobile/admin/teachers/add')
 def mobile_admin_add_teacher():
-    data = request.get_json(silent=True) or {}
-    requester_id = data.get("requester_id")
-
-    if not requester_id:
-        return jsonify({
-            "success": False,
-            "message": "Missing requester ID."
-        }), 400
-
-    requester_res = (
-        supabase.table("users")
-        .select("id, role")
-        .eq("id", requester_id)
-        .maybe_single()
-        .execute()
-    )
-
-    requester = requester_res.data if requester_res and requester_res.data else None
-
-    if not requester or requester.get("role") not in ["Admin", "SuperAdmin"]:
-        return jsonify({
-            "success": False,
-            "message": "Unauthorized. Admin only."
-        }), 403
-
-    first_name = (data.get("first_name") or "").strip()
-    middle_name = (data.get("middle_name") or "").strip()
-    surname = (data.get("surname") or "").strip()
-    birth_date = (data.get("birth_date") or "").strip()
-    age = data.get("age")
-    gender = (data.get("gender") or "").strip()
-    mobile_number = (data.get("mobile_number") or "").strip()
-    email = (data.get("email") or "").strip()
-    username = (data.get("username") or "").strip()
-    password = data.get("password") or ""
-    confirm_password = data.get("confirm_password") or ""
-    barangay = (data.get("barangay") or "").strip()
-    street_address = (data.get("street_address") or "").strip()
-
-    required = {
-        "First name": first_name,
-        "Surname": surname,
-        "Birthday": birth_date,
-        "Age": age,
-        "Gender": gender,
-        "Mobile number": mobile_number,
-        "Email": email,
-        "Username": username,
-        "Password": password,
-        "Confirm password": confirm_password,
-        "Barangay": barangay,
-        "Street address": street_address,
-    }
-
-    missing = [key for key, value in required.items() if value in [None, ""]]
-
-    if missing:
-        return jsonify({
-            "success": False,
-            "message": "Missing: " + ", ".join(missing)
-        }), 400
-
-    if password != confirm_password:
-        return jsonify({
-            "success": False,
-            "message": "Passwords do not match."
-        }), 400
-
-    if len(password) < 6:
-        return jsonify({
-            "success": False,
-            "message": "Password must be at least 6 characters."
-        }), 400
-
-    if len(mobile_number) != 11 or not mobile_number.isdigit():
-        return jsonify({
-            "success": False,
-            "message": "Mobile number must be 11 digits."
-        }), 400
-
-    existing_username = (
-        supabase.table("teachers")
-        .select("id")
-        .eq("username", username)
-        .execute()
-        .data
-    )
-
-    if existing_username:
-        return jsonify({
-            "success": False,
-            "message": "Username already exists."
-        }), 400
-
-    existing_email = (
-        supabase.table("teachers")
-        .select("id")
-        .eq("email", email)
-        .execute()
-        .data
-    )
-
-    if existing_email:
-        return jsonify({
-            "success": False,
-            "message": "Email already exists."
-        }), 400
-
-    existing_mobile = (
-        supabase.table("teachers")
-        .select("id")
-        .eq("mobile_number", mobile_number)
-        .execute()
-        .data
-    )
-
-    if existing_mobile:
-        return jsonify({
-            "success": False,
-            "message": "Mobile number already exists."
-        }), 400
-
-    hashed_pw = generate_password_hash(password)
-
-    try:
-        teacher_res = supabase.table("teachers").insert({
-            "first_name": first_name,
-            "middle_name": middle_name,
-            "surname": surname,
-            "age": age,
-            "birth_date": birth_date,
-            "gender": gender,
-            "mobile_number": mobile_number,
-            "email": email,
-            "username": username,
-            "password": hashed_pw,
-            "barangay": barangay,
-            "street_address": street_address,
-            "position": "Teacher",
-            "status": "Active",
-            "created_at": datetime.utcnow().isoformat()
-        }).execute()
-
-        if not teacher_res.data:
-            return jsonify({
-                "success": False,
-                "message": "Failed to create teacher."
-            }), 500
-
-        teacher = teacher_res.data[0]
-
-        return jsonify({
-            "success": True,
-            "message": "Teacher created successfully.",
-            "teacher": teacher
-        }), 201
-
-    except Exception as e:
-        print("Mobile add teacher error:", e)
-        return jsonify({
-            "success": False,
-            "message": str(e)
-        }), 500
+    return _database_unavailable()
     
 
 @app.post('/api/mobile/admin/teachers/<int:teacher_id>/update')
 def mobile_admin_update_teacher(teacher_id):
-    data = request.get_json(silent=True) or {}
-    requester_id = data.get("requester_id")
-
-    if not requester_id:
-        return jsonify({
-            "success": False,
-            "message": "Missing requester ID."
-        }), 400
-
-    requester_res = (
-        supabase.table("users")
-        .select("id, role")
-        .eq("id", requester_id)
-        .maybe_single()
-        .execute()
-    )
-
-    requester = requester_res.data if requester_res and requester_res.data else None
-
-    if not requester or requester.get("role") not in ["Admin", "SuperAdmin"]:
-        return jsonify({
-            "success": False,
-            "message": "Unauthorized. Admin only."
-        }), 403
-
-    teacher_res = (
-        supabase.table("teachers")
-        .select("*")
-        .eq("id", teacher_id)
-        .maybe_single()
-        .execute()
-    )
-
-    teacher = teacher_res.data if teacher_res and teacher_res.data else None
-
-    if not teacher:
-        return jsonify({
-            "success": False,
-            "message": "Teacher not found."
-        }), 404
-
-    first_name = (data.get("first_name") or "").strip()
-    middle_name = (data.get("middle_name") or "").strip()
-    surname = (data.get("surname") or "").strip()
-    age = data.get("age")
-    birth_date = (data.get("birth_date") or "").strip()
-    gender = (data.get("gender") or "").strip()
-    mobile_number = (data.get("mobile_number") or "").strip()
-    email = (data.get("email") or "").strip()
-    username = (data.get("username") or "").strip()
-    barangay = (data.get("barangay") or "").strip()
-    street_address = (data.get("street_address") or "").strip()
-
-    required = {
-        "First name": first_name,
-        "Surname": surname,
-        "Age": age,
-        "Birthday": birth_date,
-        "Gender": gender,
-        "Mobile number": mobile_number,
-        "Email": email,
-        "Username": username,
-        "Barangay": barangay,
-        "Street address": street_address,
-    }
-
-    missing = [key for key, value in required.items() if value in [None, ""]]
-
-    if missing:
-        return jsonify({
-            "success": False,
-            "message": "Missing: " + ", ".join(missing)
-        }), 400
-
-    if len(mobile_number) != 11 or not mobile_number.isdigit():
-        return jsonify({
-            "success": False,
-            "message": "Mobile number must be 11 digits."
-        }), 400
-
-    # Username duplicate check, excluding current teacher
-    username_matches = (
-        supabase.table("teachers")
-        .select("id")
-        .eq("username", username)
-        .execute()
-        .data
-    ) or []
-
-    for match in username_matches:
-        if match.get("id") != teacher_id:
-            return jsonify({
-                "success": False,
-                "message": "Username already exists."
-            }), 400
-
-    # Email duplicate check, excluding current teacher
-    email_matches = (
-        supabase.table("teachers")
-        .select("id")
-        .eq("email", email)
-        .execute()
-        .data
-    ) or []
-
-    for match in email_matches:
-        if match.get("id") != teacher_id:
-            return jsonify({
-                "success": False,
-                "message": "Email already exists."
-            }), 400
-
-    # Mobile duplicate check, excluding current teacher
-    mobile_matches = (
-        supabase.table("teachers")
-        .select("id")
-        .eq("mobile_number", mobile_number)
-        .execute()
-        .data
-    ) or []
-
-    for match in mobile_matches:
-        if match.get("id") != teacher_id:
-            return jsonify({
-                "success": False,
-                "message": "Mobile number already exists."
-            }), 400
-
-    try:
-        supabase.table("teachers").update({
-            "first_name": first_name,
-            "middle_name": middle_name,
-            "surname": surname,
-            "age": age,
-            "birth_date": birth_date,
-            "gender": gender,
-            "mobile_number": mobile_number,
-            "email": email,
-            "username": username,
-            "barangay": barangay,
-            "street_address": street_address,
-        }).eq("id", teacher_id).execute()
-
-        return jsonify({
-            "success": True,
-            "message": "Teacher updated successfully."
-        }), 200
-
-    except Exception as e:
-        print("Mobile update teacher error:", e)
-        return jsonify({
-            "success": False,
-            "message": str(e)
-        }), 500
+    return _database_unavailable()
 
 
 @app.post('/api/mobile/admin/teachers/<int:teacher_id>/restore')
 def mobile_admin_restore_teacher(teacher_id):
-    data = request.get_json(silent=True) or {}
-    requester_id = data.get("requester_id")
-
-    if not requester_id:
-        return jsonify({
-            "success": False,
-            "message": "Missing requester ID."
-        }), 400
-
-    requester_res = (
-        supabase.table("users")
-        .select("id, role")
-        .eq("id", requester_id)
-        .maybe_single()
-        .execute()
-    )
-
-    requester = requester_res.data if requester_res and requester_res.data else None
-
-    if not requester or requester.get("role") not in ["Admin", "SuperAdmin"]:
-        return jsonify({
-            "success": False,
-            "message": "Unauthorized. Admin only."
-        }), 403
-
-    teacher_res = (
-        supabase.table("teachers")
-        .select("id, status")
-        .eq("id", teacher_id)
-        .maybe_single()
-        .execute()
-    )
-
-    teacher = teacher_res.data if teacher_res and teacher_res.data else None
-
-    if not teacher:
-        return jsonify({
-            "success": False,
-            "message": "Teacher not found."
-        }), 404
-
-    if teacher.get("status") != "Archived":
-        return jsonify({
-            "success": False,
-            "message": "Only archived teachers can be restored."
-        }), 400
-
-    supabase.table("teachers").update({
-        "status": "Active"
-    }).eq("id", teacher_id).execute()
-
-    return jsonify({
-        "success": True,
-        "message": "Teacher restored successfully."
-    }), 200
+    return _database_unavailable()
 
 
 @app.post('/api/mobile/admin/teachers/<int:teacher_id>/delete-permanent')
 def mobile_admin_delete_teacher_permanent(teacher_id):
-    data = request.get_json(silent=True) or {}
-    requester_id = data.get("requester_id")
-
-    if not requester_id:
-        return jsonify({
-            "success": False,
-            "message": "Missing requester ID."
-        }), 400
-
-    requester_res = (
-        supabase.table("users")
-        .select("id, role")
-        .eq("id", requester_id)
-        .maybe_single()
-        .execute()
-    )
-
-    requester = requester_res.data if requester_res and requester_res.data else None
-
-    if not requester or requester.get("role") not in ["Admin", "SuperAdmin"]:
-        return jsonify({
-            "success": False,
-            "message": "Unauthorized. Admin only."
-        }), 403
-
-    teacher_res = (
-        supabase.table("teachers")
-        .select("id, status")
-        .eq("id", teacher_id)
-        .maybe_single()
-        .execute()
-    )
-
-    teacher = teacher_res.data if teacher_res and teacher_res.data else None
-
-    if not teacher:
-        return jsonify({
-            "success": False,
-            "message": "Teacher not found."
-        }), 404
-
-    if teacher.get("status") != "Archived":
-        return jsonify({
-            "success": False,
-            "message": "Only archived teachers can be permanently deleted."
-        }), 400
-
-    supabase.table("teachers").delete().eq("id", teacher_id).execute()
-
-    return jsonify({
-        "success": True,
-        "message": "Teacher permanently deleted."
-    }), 200
+    return _database_unavailable()
 
 
 @app.post('/api/mobile/admin/enrollments/<int:enrollment_id>/approve')
 def mobile_admin_approve_enrollment(enrollment_id):
-    from random import randint
-
-    data = request.get_json(silent=True) or {}
-    requester_id = data.get("requester_id")
-
-    if not requester_id:
-        return jsonify({
-            "success": False,
-            "message": "Missing requester ID."
-        }), 400
-
-    requester_res = (
-        supabase.table("users")
-        .select("id, role")
-        .eq("id", requester_id)
-        .maybe_single()
-        .execute()
-    )
-
-    requester = requester_res.data if requester_res and requester_res.data else None
-
-    if not requester or requester.get("role") not in ["Admin", "SuperAdmin"]:
-        return jsonify({
-            "success": False,
-            "message": "Unauthorized. Admin only."
-        }), 403
-
-    enrollment_res = (
-        supabase.table("enrollment")
-        .select("*")
-        .eq("id", enrollment_id)
-        .maybe_single()
-        .execute()
-    )
-
-    enrollment = enrollment_res.data if enrollment_res and enrollment_res.data else None
-
-    if not enrollment:
-        return jsonify({
-            "success": False,
-            "message": "Enrollment not found."
-        }), 404
-
-    if enrollment.get("status") != "Pending":
-        return jsonify({
-            "success": False,
-            "message": f"Cannot approve. Enrollment already {enrollment.get('status')}."
-        }), 400
-
-    supabase.table("enrollment").update({
-        "status": "Approved"
-    }).eq("id", enrollment_id).execute()
-
-    existing_student_res = (
-        supabase.table("admin_student")
-        .select("*")
-        .eq("enrollment_id", enrollment_id)
-        .maybe_single()
-        .execute()
-    )
-
-    existing_student = (
-        existing_student_res.data
-        if existing_student_res and existing_student_res.data
-        else None
-    )
-
-    user_id = None
-
-    if not existing_student:
-        base = (enrollment.get("first_name") or "student").lower().replace(" ", "")
-        username = f"{base}{randint(1000, 9999)}"
-
-        check = supabase.table("users").select("id").eq("username", username).execute()
-
-        while check.data:
-            username = f"{base}{randint(1000, 9999)}"
-            check = supabase.table("users").select("id").eq("username", username).execute()
-
-        hashed_password = generate_password_hash("password123")
-
-        new_user_res = supabase.table("users").insert({
-            "first_name": enrollment.get("first_name"),
-            "middle_name": enrollment.get("middle_name"),
-            "surname": enrollment.get("last_name"),
-            "age": enrollment.get("age"),
-            "username": username,
-            "password": hashed_password,
-            "role": "Student",
-            "is_active": True,
-            "created_at": datetime.utcnow().isoformat()
-        }).execute()
-
-        if not new_user_res.data:
-            return jsonify({
-                "success": False,
-                "message": "Failed to create student user account."
-            }), 500
-
-        user_id = new_user_res.data[0]["id"]
-
-    else:
-        existing_user_id = existing_student.get("user_id")
-
-        check_user = None
-
-        if existing_user_id:
-            check_user_res = (
-                supabase.table("users")
-                .select("id")
-                .eq("id", existing_user_id)
-                .maybe_single()
-                .execute()
-            )
-
-            check_user = check_user_res.data if check_user_res and check_user_res.data else None
-
-        if check_user:
-            user_id = existing_user_id
-        else:
-            existing_student = None
-
-    def get_section(name):
-        section_res = (
-            supabase.table("section")
-            .select("*")
-            .eq("name", name)
-            .maybe_single()
-            .execute()
-        )
-
-        if section_res and section_res.data:
-            return section_res.data
-
-        return supabase.table("section").insert({
-            "name": name
-        }).execute().data[0]
-
-    sec_a = get_section("A")
-    sec_b = get_section("B")
-
-    count_a = len(
-        supabase.table("admin_student")
-        .select("id")
-        .eq("section_id", sec_a["id"])
-        .execute()
-        .data or []
-    )
-
-    count_b = len(
-        supabase.table("admin_student")
-        .select("id")
-        .eq("section_id", sec_b["id"])
-        .execute()
-        .data or []
-    )
-
-    section_target = sec_a if count_a <= count_b else sec_b
-
-    if not existing_student:
-        supabase.table("admin_student").insert({
-            "first_name": enrollment.get("first_name"),
-            "last_name": enrollment.get("last_name"),
-            "age": enrollment.get("age"),
-            "gender": enrollment.get("gender"),
-            "enrollment_id": enrollment_id,
-            "user_id": user_id,
-            "section": section_target["name"],
-            "section_id": section_target["id"],
-            "status": "Active",
-            "created_at": datetime.utcnow().isoformat(),
-            "enrolled_at": datetime.utcnow().isoformat()
-        }).execute()
-    else:
-        supabase.table("admin_student").update({
-            "section": section_target["name"],
-            "section_id": section_target["id"],
-            "status": "Active",
-            "enrolled_at": datetime.utcnow().isoformat()
-        }).eq("enrollment_id", enrollment_id).execute()
-
-    return jsonify({
-        "success": True,
-        "message": "Enrollment approved successfully."
-    }), 200
+    return _database_unavailable()
 
 
 @app.post('/api/mobile/admin/enrollments/<int:enrollment_id>/reject')
 def mobile_admin_reject_enrollment(enrollment_id):
-    data = request.get_json(silent=True) or {}
-    requester_id = data.get("requester_id")
-
-    if not requester_id:
-        return jsonify({
-            "success": False,
-            "message": "Missing requester ID."
-        }), 400
-
-    requester_res = (
-        supabase.table("users")
-        .select("id, role")
-        .eq("id", requester_id)
-        .maybe_single()
-        .execute()
-    )
-
-    requester = requester_res.data if requester_res and requester_res.data else None
-
-    if not requester or requester.get("role") not in ["Admin", "SuperAdmin"]:
-        return jsonify({
-            "success": False,
-            "message": "Unauthorized. Admin only."
-        }), 403
-
-    enrollment_res = (
-        supabase.table("enrollment")
-        .select("*")
-        .eq("id", enrollment_id)
-        .maybe_single()
-        .execute()
-    )
-
-    enrollment = enrollment_res.data if enrollment_res and enrollment_res.data else None
-
-    if not enrollment:
-        return jsonify({
-            "success": False,
-            "message": "Enrollment not found."
-        }), 404
-
-    if enrollment.get("status") != "Pending":
-        return jsonify({
-            "success": False,
-            "message": f"Cannot reject. Enrollment already {enrollment.get('status')}."
-        }), 400
-
-    supabase.table("enrollment").update({
-        "status": "Rejected"
-    }).eq("id", enrollment_id).execute()
-
-    return jsonify({
-        "success": True,
-        "message": "Enrollment rejected."
-    }), 200
+    return _database_unavailable()
 
 
 @app.post('/api/mobile/admin/enrollments/<int:enrollment_id>/delete')
 def mobile_admin_delete_enrollment(enrollment_id):
-    data = request.get_json(silent=True) or {}
-    requester_id = data.get("requester_id")
-
-    if not requester_id:
-        return jsonify({
-            "success": False,
-            "message": "Missing requester ID."
-        }), 400
-
-    requester_res = (
-        supabase.table("users")
-        .select("id, role")
-        .eq("id", requester_id)
-        .maybe_single()
-        .execute()
-    )
-
-    requester = requester_res.data if requester_res and requester_res.data else None
-
-    if not requester or requester.get("role") not in ["Admin", "SuperAdmin"]:
-        return jsonify({
-            "success": False,
-            "message": "Unauthorized. Admin only."
-        }), 403
-
-    enrollment_res = (
-        supabase.table("enrollment")
-        .select("id")
-        .eq("id", enrollment_id)
-        .maybe_single()
-        .execute()
-    )
-
-    enrollment = enrollment_res.data if enrollment_res and enrollment_res.data else None
-
-    if not enrollment:
-        return jsonify({
-            "success": False,
-            "message": "Enrollment not found."
-        }), 404
-
-    supabase.table("enrollment").delete().eq("id", enrollment_id).execute()
-
-    return jsonify({
-        "success": True,
-        "message": "Enrollment permanently deleted."
-    }), 200
+    return _database_unavailable()
 
 
 @app.post('/api/mobile/admin/enrollments/add')
 def mobile_admin_add_enrollment():
-    data = request.get_json(silent=True) or {}
-    requester_id = data.get("requester_id")
-
-    if not requester_id:
-        return jsonify({
-            "success": False,
-            "message": "Missing requester ID."
-        }), 400
-
-    requester_res = (
-        supabase.table("users")
-        .select("id, role")
-        .eq("id", requester_id)
-        .maybe_single()
-        .execute()
-    )
-
-    requester = requester_res.data if requester_res and requester_res.data else None
-
-    if not requester or requester.get("role") not in ["Admin", "SuperAdmin"]:
-        return jsonify({
-            "success": False,
-            "message": "Unauthorized. Admin only."
-        }), 403
-
-    first_name = (data.get("first_name") or "").strip()
-    middle_name = (data.get("middle_name") or "").strip()
-    last_name = (data.get("last_name") or "").strip()
-    nickname = (data.get("nickname") or "").strip()
-    birthday = (data.get("birthday") or "").strip()
-    age = data.get("age")
-    gender = (data.get("gender") or "").strip()
-    street = (data.get("street") or "").strip()
-    barangay = (data.get("barangay") or "").strip()
-
-    mother_first_name = (data.get("mother_first_name") or "").strip()
-    mother_middle_name = (data.get("mother_middle_name") or "").strip()
-    mother_last_name = (data.get("mother_last_name") or "").strip()
-    mother_occupation = (data.get("mother_occupation") or "").strip()
-    mother_contact = (data.get("mother_contact") or "").strip()
-    mother_street = (data.get("mother_street") or "").strip()
-    mother_barangay = (data.get("mother_barangay") or "").strip()
-    mother_education = (data.get("mother_education") or "").strip()
-    mother_school = (data.get("mother_school") or "").strip()
-    mother_year_graduated = (data.get("mother_year_graduated") or "").strip()
-
-    father_first_name = (data.get("father_first_name") or "").strip()
-    father_middle_name = (data.get("father_middle_name") or "").strip()
-    father_last_name = (data.get("father_last_name") or "").strip()
-    father_occupation = (data.get("father_occupation") or "").strip()
-    father_contact = (data.get("father_contact") or "").strip()
-    father_street = (data.get("father_street") or "").strip()
-    father_barangay = (data.get("father_barangay") or "").strip()
-    father_education = (data.get("father_education") or "").strip()
-    father_school = (data.get("father_school") or "").strip()
-    father_year_graduated = (data.get("father_year_graduated") or "").strip()
-
-    guardian_first_name = (data.get("guardian_first_name") or "").strip()
-    guardian_middle_name = (data.get("guardian_middle_name") or "").strip()
-    guardian_last_name = (data.get("guardian_last_name") or "").strip()
-    guardian_occupation = (data.get("guardian_occupation") or "").strip()
-    guardian_contact = (data.get("guardian_contact") or "").strip()
-    guardian_street = (data.get("guardian_street") or "").strip()
-    guardian_barangay = (data.get("guardian_barangay") or "").strip()
-
-    required = {
-        "Child first name": first_name,
-        "Child last name": last_name,
-        "Birthday": birthday,
-        "Age": age,
-        "Gender": gender,
-        "Street": street,
-        "Barangay": barangay,
-        "Mother first name": mother_first_name,
-        "Mother last name": mother_last_name,
-        "Mother occupation": mother_occupation,
-        "Mother contact": mother_contact,
-        "Father first name": father_first_name,
-        "Father last name": father_last_name,
-        "Father occupation": father_occupation,
-        "Father contact": father_contact,
-    }
-
-    missing = [key for key, value in required.items() if value in [None, ""]]
-
-    if missing:
-        return jsonify({
-            "success": False,
-            "message": "Missing: " + ", ".join(missing)
-        }), 400
-
-    if not mother_contact.isdigit() or len(mother_contact) != 11:
-        return jsonify({
-            "success": False,
-            "message": "Mother contact must be 11 digits."
-        }), 400
-
-    if not father_contact.isdigit() or len(father_contact) != 11:
-        return jsonify({
-            "success": False,
-            "message": "Father contact must be 11 digits."
-        }), 400
-
-    if guardian_contact and (not guardian_contact.isdigit() or len(guardian_contact) != 11):
-        return jsonify({
-            "success": False,
-            "message": "Guardian contact must be 11 digits."
-        }), 400
-
-    try:
-        enrollment_res = supabase.table("enrollment").insert({
-            "first_name": first_name,
-            "middle_name": middle_name,
-            "last_name": last_name,
-            "nickname": nickname,
-            "birthday": birthday,
-            "age": age,
-            "gender": gender,
-
-            "street": street,
-            "barangay": barangay,
-
-            "mother_first_name": mother_first_name,
-            "mother_middle_name": mother_middle_name,
-            "mother_last_name": mother_last_name,
-            "mother_occupation": mother_occupation,
-            "mother_contact": mother_contact,
-            "mother_street": mother_street,
-            "mother_barangay": mother_barangay,
-            "mother_education": mother_education,
-            "mother_school": mother_school,
-            "mother_year_graduated": mother_year_graduated,
-
-            "father_first_name": father_first_name,
-            "father_middle_name": father_middle_name,
-            "father_last_name": father_last_name,
-            "father_occupation": father_occupation,
-            "father_contact": father_contact,
-            "father_street": father_street,
-            "father_barangay": father_barangay,
-            "father_education": father_education,
-            "father_school": father_school,
-            "father_year_graduated": father_year_graduated,
-
-            "guardian_first_name": guardian_first_name,
-            "guardian_middle_name": guardian_middle_name,
-            "guardian_last_name": guardian_last_name,
-            "guardian_occupation": guardian_occupation,
-            "guardian_contact": guardian_contact,
-            "guardian_street": guardian_street,
-            "guardian_barangay": guardian_barangay,
-
-            "status": "Pending",
-            "date_applied": datetime.utcnow().isoformat()
-        }).execute()
-
-        if not enrollment_res.data:
-            return jsonify({
-                "success": False,
-                "message": "Failed to create enrollment."
-            }), 500
-
-        return jsonify({
-            "success": True,
-            "message": "Enrollment created successfully.",
-            "enrollment": enrollment_res.data[0]
-        }), 201
-
-    except Exception as e:
-        print("Mobile add enrollment error:", e)
-        return jsonify({
-            "success": False,
-            "message": str(e)
-        }), 500
+    return _database_unavailable()
 
 
 @app.post('/api/mobile/admin/students/<int:student_id>/archive')
 def mobile_admin_archive_student(student_id):
-    data = request.get_json(silent=True) or {}
-    requester_id = data.get("requester_id")
-
-    if not requester_id:
-        return jsonify({
-            "success": False,
-            "message": "Missing requester ID."
-        }), 400
-
-    requester_res = (
-        supabase.table("users")
-        .select("id, role")
-        .eq("id", requester_id)
-        .maybe_single()
-        .execute()
-    )
-
-    requester = requester_res.data if requester_res and requester_res.data else None
-
-    if not requester or requester.get("role") not in ["Admin", "SuperAdmin"]:
-        return jsonify({
-            "success": False,
-            "message": "Unauthorized. Admin only."
-        }), 403
-
-    student_res = (
-        supabase.table("admin_student")
-        .select("id, status")
-        .eq("id", student_id)
-        .maybe_single()
-        .execute()
-    )
-
-    student = student_res.data if student_res and student_res.data else None
-
-    if not student:
-        return jsonify({
-            "success": False,
-            "message": "Student not found."
-        }), 404
-
-    if student.get("status") != "Active":
-        return jsonify({
-            "success": False,
-            "message": "Only active students can be archived."
-        }), 400
-
-    supabase.table("admin_student").update({
-        "status": "Archived"
-    }).eq("id", student_id).execute()
-
-    return jsonify({
-        "success": True,
-        "message": "Student archived successfully."
-    }), 200
+    return _database_unavailable()
 
 
 @app.post('/api/mobile/admin/students/<int:student_id>/graduate')
 def mobile_admin_graduate_student(student_id):
-    data = request.get_json(silent=True) or {}
-    requester_id = data.get("requester_id")
-
-    if not requester_id:
-        return jsonify({
-            "success": False,
-            "message": "Missing requester ID."
-        }), 400
-
-    requester_res = (
-        supabase.table("users")
-        .select("id, role")
-        .eq("id", requester_id)
-        .maybe_single()
-        .execute()
-    )
-
-    requester = requester_res.data if requester_res and requester_res.data else None
-
-    if not requester or requester.get("role") not in ["Admin", "SuperAdmin"]:
-        return jsonify({
-            "success": False,
-            "message": "Unauthorized. Admin only."
-        }), 403
-
-    student_res = (
-        supabase.table("admin_student")
-        .select("id, status")
-        .eq("id", student_id)
-        .maybe_single()
-        .execute()
-    )
-
-    student = student_res.data if student_res and student_res.data else None
-
-    if not student:
-        return jsonify({
-            "success": False,
-            "message": "Student not found."
-        }), 404
-
-    if student.get("status") != "Active":
-        return jsonify({
-            "success": False,
-            "message": "Only active students can be marked as graduated."
-        }), 400
-
-    supabase.table("admin_student").update({
-        "status": "Graduated",
-        "graduated_at": datetime.utcnow().isoformat()
-    }).eq("id", student_id).execute()
-
-    return jsonify({
-        "success": True,
-        "message": "Student marked as graduated."
-    }), 200
+    return _database_unavailable()
 
 
 @app.post('/api/mobile/admin/students/<int:student_id>/delete')
 def mobile_admin_delete_graduated_student(student_id):
-    data = request.get_json(silent=True) or {}
-    requester_id = data.get("requester_id")
-
-    if not requester_id:
-        return jsonify({
-            "success": False,
-            "message": "Missing requester ID."
-        }), 400
-
-    requester_res = (
-        supabase.table("users")
-        .select("id, role")
-        .eq("id", requester_id)
-        .maybe_single()
-        .execute()
-    )
-
-    requester = requester_res.data if requester_res and requester_res.data else None
-
-    if not requester or requester.get("role") not in ["Admin", "SuperAdmin"]:
-        return jsonify({
-            "success": False,
-            "message": "Unauthorized. Admin only."
-        }), 403
-
-    student_res = (
-        supabase.table("admin_student")
-        .select("*")
-        .eq("id", student_id)
-        .maybe_single()
-        .execute()
-    )
-
-    student = student_res.data if student_res and student_res.data else None
-
-    if not student:
-        return jsonify({
-            "success": False,
-            "message": "Student not found."
-        }), 404
-
-    if student.get("status") != "Graduated":
-        return jsonify({
-            "success": False,
-            "message": "Only graduated students can be deleted from this page."
-        }), 400
-
-    user_id = student.get("user_id")
-
-    supabase.table("admin_student").delete().eq("id", student_id).execute()
-
-    if user_id:
-        supabase.table("users").delete().eq("id", user_id).execute()
-
-    return jsonify({
-        "success": True,
-        "message": "Student deleted successfully."
-    }), 200
+    return _database_unavailable()
 
 @app.post('/api/mobile/admin/student-accounts/<int:user_id>/activate')
 def mobile_admin_activate_student_account(user_id):
-    data = request.get_json(silent=True) or {}
-    requester_id = data.get("requester_id")
-
-    if not requester_id:
-        return jsonify({
-            "success": False,
-            "message": "Missing requester ID."
-        }), 400
-
-    requester_res = (
-        supabase.table("users")
-        .select("id, role")
-        .eq("id", requester_id)
-        .maybe_single()
-        .execute()
-    )
-
-    requester = requester_res.data if requester_res and requester_res.data else None
-
-    if not requester or requester.get("role") not in ["Admin", "SuperAdmin"]:
-        return jsonify({
-            "success": False,
-            "message": "Unauthorized. Admin only."
-        }), 403
-
-    user_res = (
-        supabase.table("users")
-        .select("id, role")
-        .eq("id", user_id)
-        .maybe_single()
-        .execute()
-    )
-
-    student_user = user_res.data if user_res and user_res.data else None
-
-    if not student_user:
-        return jsonify({
-            "success": False,
-            "message": "Student account not found."
-        }), 404
-
-    if student_user.get("role") != "Student":
-        return jsonify({
-            "success": False,
-            "message": "Only student accounts can be activated."
-        }), 400
-
-    supabase.table("users").update({
-        "is_active": True
-    }).eq("id", user_id).execute()
-
-    return jsonify({
-        "success": True,
-        "message": "Student account activated."
-    }), 200
+    return _database_unavailable()
 
 
 @app.post('/api/mobile/admin/student-accounts/<int:user_id>/deactivate')
 def mobile_admin_deactivate_student_account(user_id):
-    data = request.get_json(silent=True) or {}
-    requester_id = data.get("requester_id")
-
-    if not requester_id:
-        return jsonify({
-            "success": False,
-            "message": "Missing requester ID."
-        }), 400
-
-    requester_res = (
-        supabase.table("users")
-        .select("id, role")
-        .eq("id", requester_id)
-        .maybe_single()
-        .execute()
-    )
-
-    requester = requester_res.data if requester_res and requester_res.data else None
-
-    if not requester or requester.get("role") not in ["Admin", "SuperAdmin"]:
-        return jsonify({
-            "success": False,
-            "message": "Unauthorized. Admin only."
-        }), 403
-
-    user_res = (
-        supabase.table("users")
-        .select("id, role")
-        .eq("id", user_id)
-        .maybe_single()
-        .execute()
-    )
-
-    student_user = user_res.data if user_res and user_res.data else None
-
-    if not student_user:
-        return jsonify({
-            "success": False,
-            "message": "Student account not found."
-        }), 404
-
-    if student_user.get("role") != "Student":
-        return jsonify({
-            "success": False,
-            "message": "Only student accounts can be deactivated."
-        }), 400
-
-    supabase.table("users").update({
-        "is_active": False
-    }).eq("id", user_id).execute()
-
-    return jsonify({
-        "success": True,
-        "message": "Student account deactivated."
-    }), 200
+    return _database_unavailable()
 
 
 @app.post('/api/mobile/admin/student-accounts/<int:user_id>/delete')
 def mobile_admin_delete_student_account(user_id):
-    data = request.get_json(silent=True) or {}
-    requester_id = data.get("requester_id")
-
-    if not requester_id:
-        return jsonify({
-            "success": False,
-            "message": "Missing requester ID."
-        }), 400
-
-    requester_res = (
-        supabase.table("users")
-        .select("id, role")
-        .eq("id", requester_id)
-        .maybe_single()
-        .execute()
-    )
-
-    requester = requester_res.data if requester_res and requester_res.data else None
-
-    if not requester or requester.get("role") not in ["Admin", "SuperAdmin"]:
-        return jsonify({
-            "success": False,
-            "message": "Unauthorized. Admin only."
-        }), 403
-
-    user_res = (
-        supabase.table("users")
-        .select("id, role")
-        .eq("id", user_id)
-        .maybe_single()
-        .execute()
-    )
-
-    student_user = user_res.data if user_res and user_res.data else None
-
-    if not student_user:
-        return jsonify({
-            "success": False,
-            "message": "Student account not found."
-        }), 404
-
-    if student_user.get("role") != "Student":
-        return jsonify({
-            "success": False,
-            "message": "Only student accounts can be deleted here."
-        }), 400
-
-    # Because admin_student.user_id has ON DELETE CASCADE,
-    # deleting the user may also delete the linked admin_student row.
-    supabase.table("users").delete().eq("id", user_id).execute()
-
-    return jsonify({
-        "success": True,
-        "message": "Student account deleted successfully."
-    }), 200
+    return _database_unavailable()
 
 
 @app.post('/api/mobile/admin/student-accounts/<int:user_id>/update')
 def mobile_admin_update_student_account(user_id):
-    data = request.get_json(silent=True) or {}
-    requester_id = data.get("requester_id")
-
-    if not requester_id:
-        return jsonify({
-            "success": False,
-            "message": "Missing requester ID."
-        }), 400
-
-    requester_res = (
-        supabase.table("users")
-        .select("id, role")
-        .eq("id", requester_id)
-        .maybe_single()
-        .execute()
-    )
-
-    requester = requester_res.data if requester_res and requester_res.data else None
-
-    if not requester or requester.get("role") not in ["Admin", "SuperAdmin"]:
-        return jsonify({
-            "success": False,
-            "message": "Unauthorized. Admin only."
-        }), 403
-
-    user_res = (
-        supabase.table("users")
-        .select("*")
-        .eq("id", user_id)
-        .maybe_single()
-        .execute()
-    )
-
-    student_user = user_res.data if user_res and user_res.data else None
-
-    if not student_user:
-        return jsonify({
-            "success": False,
-            "message": "Student account not found."
-        }), 404
-
-    if student_user.get("role") != "Student":
-        return jsonify({
-            "success": False,
-            "message": "Only student accounts can be edited here."
-        }), 400
-
-    username = (data.get("username") or "").strip()
-    password = data.get("password") or ""
-
-    if not username:
-        return jsonify({
-            "success": False,
-            "message": "Username is required."
-        }), 400
-
-    if not password:
-        return jsonify({
-            "success": False,
-            "message": "New password is required."
-        }), 400
-
-    if len(password) < 6:
-        return jsonify({
-            "success": False,
-            "message": "Password must be at least 6 characters."
-        }), 400
-
-    username_matches = (
-        supabase.table("users")
-        .select("id")
-        .eq("username", username)
-        .execute()
-        .data
-    ) or []
-
-    for match in username_matches:
-        if match.get("id") != user_id:
-            return jsonify({
-                "success": False,
-                "message": "Username already exists."
-            }), 400
-
-    try:
-        supabase.table("users").update({
-            "username": username,
-            "password": generate_password_hash(password)
-        }).eq("id", user_id).execute()
-
-        return jsonify({
-            "success": True,
-            "message": "Student account updated successfully."
-        }), 200
-
-    except Exception as e:
-        print("Mobile update student account error:", e)
-        return jsonify({
-            "success": False,
-            "message": str(e)
-        }), 500
+    return _database_unavailable()
 
 
 @app.post('/api/mobile/admin/students/<int:student_id>/restore')
 def mobile_admin_restore_archived_student(student_id):
-    data = request.get_json(silent=True) or {}
-    requester_id = data.get("requester_id")
-
-    if not requester_id:
-        return jsonify({
-            "success": False,
-            "message": "Missing requester ID."
-        }), 400
-
-    requester_res = (
-        supabase.table("users")
-        .select("id, role")
-        .eq("id", requester_id)
-        .maybe_single()
-        .execute()
-    )
-
-    requester = requester_res.data if requester_res and requester_res.data else None
-
-    if not requester or requester.get("role") not in ["Admin", "SuperAdmin"]:
-        return jsonify({
-            "success": False,
-            "message": "Unauthorized. Admin only."
-        }), 403
-
-    student_res = (
-        supabase.table("admin_student")
-        .select("id, status")
-        .eq("id", student_id)
-        .maybe_single()
-        .execute()
-    )
-
-    student = student_res.data if student_res and student_res.data else None
-
-    if not student:
-        return jsonify({
-            "success": False,
-            "message": "Student not found."
-        }), 404
-
-    if student.get("status") != "Archived":
-        return jsonify({
-            "success": False,
-            "message": "Only archived students can be restored."
-        }), 400
-
-    supabase.table("admin_student").update({
-        "status": "Active"
-    }).eq("id", student_id).execute()
-
-    return jsonify({
-        "success": True,
-        "message": "Student restored successfully."
-    }), 200
+    return _database_unavailable()
 
 
 @app.post('/api/mobile/admin/students/<int:student_id>/delete-permanent')
 def mobile_admin_delete_archived_student_permanent(student_id):
-    data = request.get_json(silent=True) or {}
-    requester_id = data.get("requester_id")
-
-    if not requester_id:
-        return jsonify({
-            "success": False,
-            "message": "Missing requester ID."
-        }), 400
-
-    requester_res = (
-        supabase.table("users")
-        .select("id, role")
-        .eq("id", requester_id)
-        .maybe_single()
-        .execute()
-    )
-
-    requester = requester_res.data if requester_res and requester_res.data else None
-
-    if not requester or requester.get("role") not in ["Admin", "SuperAdmin"]:
-        return jsonify({
-            "success": False,
-            "message": "Unauthorized. Admin only."
-        }), 403
-
-    student_res = (
-        supabase.table("admin_student")
-        .select("*")
-        .eq("id", student_id)
-        .maybe_single()
-        .execute()
-    )
-
-    student = student_res.data if student_res and student_res.data else None
-
-    if not student:
-        return jsonify({
-            "success": False,
-            "message": "Student not found."
-        }), 404
-
-    if student.get("status") != "Archived":
-        return jsonify({
-            "success": False,
-            "message": "Only archived students can be permanently deleted."
-        }), 400
-
-    user_id = student.get("user_id")
-
-    supabase.table("admin_student").delete().eq("id", student_id).execute()
-
-    if user_id:
-        supabase.table("users").delete().eq("id", user_id).execute()
-
-    return jsonify({
-        "success": True,
-        "message": "Student permanently deleted."
-    }), 200
+    return _database_unavailable()
 
 
 @app.post('/api/mobile/admin/reports/<int:report_id>/delete')
 def mobile_admin_delete_report(report_id):
-    data = request.get_json(silent=True) or {}
-    requester_id = data.get("requester_id")
-
-    if not requester_id:
-        return jsonify({
-            "success": False,
-            "message": "Missing requester ID."
-        }), 400
-
-    requester_res = (
-        supabase.table("users")
-        .select("id, role")
-        .eq("id", requester_id)
-        .maybe_single()
-        .execute()
-    )
-
-    requester = requester_res.data if requester_res and requester_res.data else None
-
-    if not requester or requester.get("role") not in ["Admin", "SuperAdmin"]:
-        return jsonify({
-            "success": False,
-            "message": "Unauthorized. Admin only."
-        }), 403
-
-    report_res = (
-        supabase.table("reports")
-        .select("id")
-        .eq("id", report_id)
-        .maybe_single()
-        .execute()
-    )
-
-    report = report_res.data if report_res and report_res.data else None
-
-    if not report:
-        return jsonify({
-            "success": False,
-            "message": "Report not found."
-        }), 404
-
-    supabase.table("reports").delete().eq("id", report_id).execute()
-
-    return jsonify({
-        "success": True,
-        "message": "Report deleted successfully."
-    }), 200
+    return _database_unavailable()
 
 
 @app.post('/api/mobile/admin/profile/update')
 def mobile_admin_update_profile():
-    data = request.get_json(silent=True) or {}
-    requester_id = data.get("requester_id")
-
-    if not requester_id:
-        return jsonify({
-            "success": False,
-            "message": "Missing requester ID."
-        }), 400
-
-    requester_res = (
-        supabase.table("users")
-        .select("*")
-        .eq("id", requester_id)
-        .maybe_single()
-        .execute()
-    )
-
-    requester = requester_res.data if requester_res and requester_res.data else None
-
-    if not requester or requester.get("role") not in ["Admin", "SuperAdmin"]:
-        return jsonify({
-            "success": False,
-            "message": "Unauthorized. Admin only."
-        }), 403
-
-    first_name = (data.get("first_name") or "").strip()
-    middle_name = (data.get("middle_name") or "").strip()
-    surname = (data.get("surname") or "").strip()
-    gender = (data.get("gender") or "").strip()
-    mobile = (data.get("mobile") or "").strip()
-    age = data.get("age")
-    birth_date = (data.get("birth_date") or "").strip()
-    barangay = (data.get("barangay") or "").strip()
-    street = (data.get("street") or "").strip()
-
-    required = {
-        "First name": first_name,
-        "Surname": surname,
-        "Gender": gender,
-        "Age": age,
-        "Birth date": birth_date,
-    }
-
-    missing = [key for key, value in required.items() if value in [None, ""]]
-
-    if missing:
-        return jsonify({
-            "success": False,
-            "message": "Missing: " + ", ".join(missing)
-        }), 400
-
-    if mobile and (not mobile.isdigit() or len(mobile) != 11):
-        return jsonify({
-            "success": False,
-            "message": "Mobile number must be 11 digits."
-        }), 400
-
-    try:
-        supabase.table("users").update({
-            "first_name": first_name,
-            "middle_name": middle_name,
-            "surname": surname,
-            "age": age,
-        }).eq("id", requester_id).execute()
-
-        details_res = (
-            supabase.table("admin_details")
-            .select("id")
-            .eq("user_id", requester_id)
-            .maybe_single()
-            .execute()
-        )
-
-        existing_details = details_res.data if details_res and details_res.data else None
-
-        details_payload = {
-            "user_id": requester_id,
-            "birth_date": birth_date,
-            "mobile": mobile,
-            "age": age,
-            "barangay": barangay,
-            "street": street,
-            "gender": gender,
-        }
-
-        if existing_details:
-            supabase.table("admin_details").update(details_payload).eq(
-                "user_id", requester_id
-            ).execute()
-        else:
-            details_payload["created_at"] = datetime.utcnow().isoformat()
-            supabase.table("admin_details").insert(details_payload).execute()
-
-        return jsonify({
-            "success": True,
-            "message": "Profile updated successfully."
-        }), 200
-
-    except Exception as e:
-        print("Mobile update admin profile error:", e)
-        return jsonify({
-            "success": False,
-            "message": str(e)
-        }), 500
+    return _database_unavailable()
 
 @app.post('/api/mobile/teacher/attendance/save')
 def mobile_teacher_save_attendance():
-    data = request.get_json(silent=True) or {}
-
-    requester_id = data.get("requester_id")
-    selected_date = (data.get("date") or "").strip()
-    records = data.get("records") or []
-
-    if not requester_id:
-        return jsonify({
-            "success": False,
-            "message": "Missing requester ID."
-        }), 400
-
-    if not selected_date:
-        return jsonify({
-            "success": False,
-            "message": "Missing attendance date."
-        }), 400
-
-    teacher_res = (
-        supabase.table("teachers")
-        .select("id, first_name, surname, username, status")
-        .eq("id", requester_id)
-        .maybe_single()
-        .execute()
-    )
-
-    teacher = teacher_res.data if teacher_res and teacher_res.data else None
-
-    if not teacher:
-        return jsonify({
-            "success": False,
-            "message": "Unauthorized. Teacher account not found."
-        }), 403
-
-    if teacher.get("status") == "Archived":
-        return jsonify({
-            "success": False,
-            "message": "Teacher account is archived."
-        }), 403
-
-    if not isinstance(records, list) or len(records) == 0:
-        return jsonify({
-            "success": False,
-            "message": "No attendance records submitted."
-        }), 400
-
-    recorded_by = f"{teacher.get('first_name', '')} {teacher.get('surname', '')}".strip()
-    if not recorded_by:
-        recorded_by = teacher.get("username") or "Teacher"
-
-    saved_count = 0
-
-    try:
-        for item in records:
-            enrollment_id = item.get("enrollment_id")
-            status = (item.get("status") or "").strip()
-
-            if not enrollment_id or status not in ["Present", "Absent"]:
-                continue
-
-            # Remove existing record for same student/date first
-            supabase.table("attendance").delete() \
-                .eq("student_id", enrollment_id) \
-                .eq("date", selected_date) \
-                .execute()
-
-            supabase.table("attendance").insert({
-                "student_id": enrollment_id,
-                "date": selected_date,
-                "status": status,
-                "recorded_by": recorded_by,
-                "created_at": datetime.utcnow().isoformat()
-            }).execute()
-
-            saved_count += 1
-
-        return jsonify({
-            "success": True,
-            "message": f"Attendance saved successfully. ({saved_count} record/s)"
-        }), 200
-
-    except Exception as e:
-        print("Mobile teacher save attendance error:", e)
-        return jsonify({
-            "success": False,
-            "message": str(e)
-        }), 500
+    return _database_unavailable()
 
 
 @app.post('/api/mobile/teacher/reports/submit')
 def mobile_teacher_submit_report():
-    data = request.get_json(silent=True) or {}
-
-    requester_id = data.get("requester_id")
-    requester_username = (data.get("requester_username") or "").strip()
-    admin_student_id = data.get("admin_student_id")
-    report_type = (data.get("report_type") or "").strip()
-    content = (data.get("content") or "").strip()
-
-    if not requester_id and not requester_username:
-        return jsonify({
-            "success": False,
-            "message": "Missing teacher session."
-        }), 400
-
-    if not admin_student_id:
-        return jsonify({
-            "success": False,
-            "message": "Please select a student."
-        }), 400
-
-    if not report_type:
-        return jsonify({
-            "success": False,
-            "message": "Please select a report type."
-        }), 400
-
-    if not content:
-        return jsonify({
-            "success": False,
-            "message": "Report content is required."
-        }), 400
-
-    teacher = None
-
-    if requester_id:
-        teacher_res = (
-            supabase.table("teachers")
-            .select("*")
-            .eq("id", requester_id)
-            .maybe_single()
-            .execute()
-        )
-        teacher = teacher_res.data if teacher_res and teacher_res.data else None
-
-    if not teacher and requester_username:
-        teacher_res = (
-            supabase.table("teachers")
-            .select("*")
-            .eq("username", requester_username)
-            .maybe_single()
-            .execute()
-        )
-        teacher = teacher_res.data if teacher_res and teacher_res.data else None
-
-    if not teacher:
-        return jsonify({
-            "success": False,
-            "message": "Unauthorized. Teacher account not found."
-        }), 403
-
-    if teacher.get("status") == "Archived":
-        return jsonify({
-            "success": False,
-            "message": "Teacher account is archived."
-        }), 403
-
-    student_res = (
-        supabase.table("admin_student")
-        .select("*")
-        .eq("id", admin_student_id)
-        .maybe_single()
-        .execute()
-    )
-
-    admin_student = student_res.data if student_res and student_res.data else None
-
-    if not admin_student:
-        return jsonify({
-            "success": False,
-            "message": "Student not found in admin_student table."
-        }), 404
-
-    report_type_labels = {
-        "progress": "Learning Progress",
-        "attendance": "Attendance Summary",
-        "behavior": "Behavior Notes"
-    }
-
-    activity_name = report_type_labels.get(report_type, report_type)
-
-    try:
-        report_res = supabase.table("reports").insert({
-            "teacher_id": teacher["id"],
-            "student_id": admin_student["id"],
-            "activity_name": activity_name,
-            "submitted_at": datetime.utcnow().isoformat(),
-            "content": content,
-            "report_type": report_type,
-            "remarks": ""
-        }).execute()
-
-        if not report_res.data:
-            return jsonify({
-                "success": False,
-                "message": "Failed to submit report."
-            }), 500
-
-        return jsonify({
-            "success": True,
-            "message": "Report submitted successfully.",
-            "report": report_res.data[0]
-        }), 201
-
-    except Exception as e:
-        print("Mobile teacher submit report error:", e)
-        return jsonify({
-            "success": False,
-            "message": str(e)
-        }), 500
+    return _database_unavailable()
 
 
 # -------------------------------
 # API Endpoint example
 # -------------------------------
 @app.route('/api/students')
-@superadmin_required
 def api_students():
-
-    res = supabase.table("students").select("*").execute()
-    students = res.data or []
-
-    return {
-        "students": [
-            {
-                "id": s["id"],
-                "student_id": s.get("student_id"),
-                "name": s.get("name"),
-                "address": s.get("address"),
-                "age": s.get("age"),
-                "year_enrolled": s.get("year_enrolled"),
-                "graduated": s.get("graduated")
-            }
-            for s in students
-        ]
-    }
+    return _database_unavailable()
 
 
 # -------------------------------
 # RUN APP
 # -------------------------------
 if __name__ == '__main__':
-    app.run(host='0.0.0.0',debug=True)
+    app.run(debug=app.config["DEBUG"])

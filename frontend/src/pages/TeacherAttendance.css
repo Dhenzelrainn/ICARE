@@ -1,0 +1,236 @@
+.teacher-attendance-calendar-page {
+  width: min(100%, var(--content-width));
+  min-width: 0;
+}
+
+.teacher-attendance-date-page {
+  width: min(100%, var(--content-width));
+  min-width: 0;
+}
+
+.teacher-attendance-date-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.teacher-attendance-date-heading h1 {
+  margin-bottom: 0;
+}
+
+.teacher-attendance-date-page h2 {
+  margin: 0 0 var(--space-3);
+  color: var(--color-ink);
+  font-size: var(--font-size-lg);
+}
+
+.teacher-attendance-table-region {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-canvas);
+}
+
+.teacher-attendance-table {
+  width: 100%;
+  margin-bottom: 0;
+  border-collapse: collapse;
+  table-layout: auto;
+}
+
+.teacher-attendance-table > :is(thead, tbody) > tr {
+  height: var(--record-table-row-height);
+}
+
+.teacher-attendance-table--assigned {
+  min-width: 0;
+}
+
+.teacher-attendance-table--saved {
+  min-width: 32rem;
+}
+
+.teacher-attendance-table th,
+.teacher-attendance-table td {
+  padding: var(--record-table-cell-block-padding) var(--record-table-cell-inline-padding);
+  border-bottom: 1px solid var(--color-border);
+  text-align: center;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+
+.teacher-attendance-table th {
+  color: var(--color-ink);
+  font-weight: 700;
+}
+
+.teacher-attendance-table thead th {
+  background: var(--color-surface);
+}
+
+.teacher-attendance-table tbody tr:last-child th,
+.teacher-attendance-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.teacher-attendance-table time {
+  overflow-wrap: anywhere;
+}
+
+.teacher-attendance-empty {
+  margin: var(--space-4) 0 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-info-surface);
+  color: var(--color-info);
+}
+
+.teacher-saved-attendance {
+  margin-top: var(--space-6);
+}
+
+.teacher-calendar-navigation {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.teacher-calendar-navigation h2 {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: var(--font-size-lg);
+  text-align: center;
+}
+
+.teacher-calendar-navigation__previous {
+  justify-self: start;
+}
+
+.teacher-calendar-navigation__next {
+  justify-self: end;
+}
+
+.teacher-calendar-region {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-canvas);
+}
+
+.teacher-calendar-table {
+  width: 100%;
+  min-width: 356px;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+.teacher-calendar-table th {
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  text-align: center;
+}
+
+.teacher-calendar-table td {
+  height: 68px;
+  padding: 0;
+  border-bottom: 1px solid var(--color-border);
+  border-right: 1px solid var(--color-border);
+  vertical-align: top;
+}
+
+.teacher-calendar-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.teacher-calendar-table td:last-child {
+  border-right: 0;
+}
+
+.teacher-calendar-day {
+  display: flex;
+  min-width: 44px;
+  min-height: 67px;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+  color: var(--color-primary);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.teacher-calendar-day:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-primary-hover);
+  text-decoration: underline;
+}
+
+.teacher-calendar-day:active {
+  background: var(--color-info-surface);
+}
+
+.teacher-calendar-day:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: -3px;
+}
+
+@media (max-width: 36rem) {
+  .teacher-attendance-date-heading > a {
+    width: 100%;
+    text-align: center;
+  }
+
+  .teacher-attendance-table th,
+  .teacher-attendance-table td {
+    padding: var(--record-table-cell-block-padding) var(--record-table-cell-inline-padding);
+  }
+
+  .teacher-calendar-navigation {
+    grid-template-areas:
+      "month month"
+      "previous next";
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .teacher-calendar-navigation h2 {
+    grid-area: month;
+  }
+
+  .teacher-calendar-navigation__previous {
+    grid-area: previous;
+    justify-self: stretch;
+  }
+
+  .teacher-calendar-navigation__next {
+    grid-area: next;
+    justify-self: stretch;
+  }
+
+  .teacher-calendar-table th {
+    padding: var(--space-2) var(--space-1);
+  }
+
+  .teacher-calendar-table td {
+    height: 56px;
+  }
+
+  .teacher-calendar-day {
+    min-height: 55px;
+    justify-content: center;
+    padding: var(--space-2) var(--space-1);
+  }
+}

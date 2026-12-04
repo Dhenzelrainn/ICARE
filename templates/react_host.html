@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ title }}</title>
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/fonts.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/legacy-overrides.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/superadmin.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/superadmin-admins.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/superadmin-register-admin.css') }}">
+  </head>
+  <body class="{{ body_class }}">
+    <div id="root"></div>
+    {% if preview_data is not none %}
+    <script id="icare-preview-data" type="application/json">{{ preview_data|tojson }}</script>
+    {% endif %}
+    <script type="module" src="{{ vite_dev_origin }}/@vite/client"></script>
+    <script type="module" src="{{ vite_dev_origin }}/src/main.jsx"></script>
+  </body>
+</html>
