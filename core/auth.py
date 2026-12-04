@@ -189,7 +189,11 @@ class SupabaseAuthProvider:
         except Exception as exc:
             if getattr(exc, "code", None) in {"session_expired", "token_expired"}:
                 raise AuthenticationExpired() from exc
-            raise AuthenticationRejected() from exc
+            # Only a refusal ends the session; an outage or rate limit must not.
+            status = getattr(exc, "status", None)
+            if isinstance(status, int) and 400 <= status < 500 and status not in {408, 429}:
+                raise AuthenticationRejected() from exc
+            raise AuthenticationUnavailable() from exc
 
     def sign_out(self, access_token: str, refresh_token: str) -> None:
         try:

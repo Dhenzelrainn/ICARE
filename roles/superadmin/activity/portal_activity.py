@@ -6,13 +6,13 @@ from uuid import UUID, uuid4
 from flask import current_app, jsonify, request
 from flask_login import current_user
 from itsdangerous import BadSignature, URLSafeSerializer
-from supabase import ClientOptions, create_client
 
 from core.auth import validate_csrf_token
 from roles.superadmin.settings.audit_retention import (
     SettingsAuditForbidden,
     SettingsAuditUnavailable,
 )
+from core.service_client import service_client as _client
 
 ACTIVITY_PAGE_DEFAULT = 25
 ACTIVITY_PAGE_MAX = 100
@@ -30,18 +30,6 @@ LOGOUT_REASONS = frozenset({
 
 class ActivityUnavailable(RuntimeError):
     pass
-
-
-def _client(settings):
-    options = ClientOptions(
-        auto_refresh_token=False, persist_session=False, postgrest_client_timeout=5,
-    )
-    options.headers["Authorization"] = f"Bearer {settings.supabase_auth_admin_jwt}"
-    return create_client(
-        settings.supabase_url,
-        settings.supabase_secret_key,
-        options=options,
-    )
 
 
 def _describe_agent(user_agent):

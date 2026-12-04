@@ -1,7 +1,7 @@
 import re
 from uuid import UUID
 
-from flask import current_app, jsonify, request
+from flask import current_app, request
 from flask_login import current_user
 from werkzeug.exceptions import BadRequest, RequestEntityTooLarge
 
@@ -16,6 +16,7 @@ from .store import (
     HelpFeedbackNotFound,
     HelpFeedbackUnavailable,
 )
+from core.api_response import api_response as _response
 
 
 DEFAULT_PAGE_SIZE = 20
@@ -38,13 +39,6 @@ ROLE_BODY_CLASSES = {
     "Teacher": "teacher-portal",
     "Student": "student-portal",
 }
-
-
-def _response(*, data=None, error=None, status=200):
-    response = jsonify({"error": error} if error else {"data": data})
-    response.status_code = status
-    response.headers["Cache-Control"] = "no-store"
-    return response
 
 
 def _with_store(operation):

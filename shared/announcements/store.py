@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from urllib.parse import urlsplit
 from uuid import uuid4
 
-from supabase import ClientOptions, create_client
+from core.service_client import service_client as _make_client
 
 
 BUCKET_NAME = "announcement-attachments"
@@ -31,22 +31,6 @@ class AnnouncementForbidden(RuntimeError):
 
 class AnnouncementConflict(RuntimeError):
     pass
-
-
-def _make_client(settings):
-    options = ClientOptions(
-        auto_refresh_token=False,
-        persist_session=False,
-        postgrest_client_timeout=5,
-    )
-    options.headers["Authorization"] = (
-        f"Bearer {settings.supabase_auth_admin_jwt}"
-    )
-    return create_client(
-        settings.supabase_url,
-        settings.supabase_secret_key,
-        options=options,
-    )
 
 
 class AnnouncementStore:

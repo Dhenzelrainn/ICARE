@@ -4,7 +4,7 @@ import re
 from datetime import datetime, timedelta
 from uuid import UUID
 
-from flask import current_app, jsonify, request
+from flask import current_app, request
 from flask_login import current_user
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from werkzeug.exceptions import BadRequest, RequestEntityTooLarge
@@ -23,6 +23,7 @@ from .store import (
     _client,
     _normalize_actor_id,
 )
+from core.api_response import api_response as _response
 
 
 MAX_FORM_BODY_BYTES = 8 * 1024
@@ -346,13 +347,6 @@ class SettingsAuditStore:
                 "preview_claims": preview_claims,
             },
         )
-
-
-def _response(*, data=None, error=None, status=200):
-    response = jsonify({"error": error} if error else {"data": data})
-    response.status_code = status
-    response.headers["Cache-Control"] = "no-store"
-    return response
 
 
 def log_settings_audit_security_attempt(code):

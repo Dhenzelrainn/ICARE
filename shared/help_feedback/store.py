@@ -1,4 +1,4 @@
-from supabase import ClientOptions, create_client
+from core.service_client import service_client as _make_client
 
 
 REPORT_TABLE = "help_feedback_reports"
@@ -14,22 +14,6 @@ class HelpFeedbackUnavailable(RuntimeError):
 
 class HelpFeedbackNotFound(RuntimeError):
     pass
-
-
-def _make_client(settings):
-    options = ClientOptions(
-        auto_refresh_token=False,
-        persist_session=False,
-        postgrest_client_timeout=5,
-    )
-    options.headers["Authorization"] = (
-        f"Bearer {settings.supabase_auth_admin_jwt}"
-    )
-    return create_client(
-        settings.supabase_url,
-        settings.supabase_secret_key,
-        options=options,
-    )
 
 
 class HelpFeedbackStore:

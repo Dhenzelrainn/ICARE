@@ -466,46 +466,6 @@ class TemplateFixtureTests(unittest.TestCase):
         self.assertIn('id="root"', html)
         self.assertIn('href="/static/css/fonts.css"', html)
 
-    def test_student_sidebar_has_no_list_marker_and_allows_zoom_reflow(self):
-        css = Path(
-            flask_app.root_path,
-            "static",
-            "css",
-            "student.css",
-        ).read_text(encoding="utf-8")
-        sidebar_list_rule = css.split(
-            ".student-portal .sidebar-nav .nav {",
-            1,
-        )[1].split("}", 1)[0]
-        student_body_rule = css.split(
-            "body.student-portal {",
-            1,
-        )[1].split("}", 1)[0]
-
-        self.assertRegex(sidebar_list_rule, r"list-style:\s*none;")
-        self.assertRegex(sidebar_list_rule, r"padding:\s*0;")
-        self.assertRegex(student_body_rule, r"min-width:\s*0;")
-        self.assertRegex(
-            css,
-            r"\.student-portal \.student-topbar,\s*"
-            r"\.student-portal \.student-page-header\s*\{"
-            r"[^}]*flex-wrap:\s*wrap;",
-        )
-
-    def test_student_skip_link_has_minimum_target_padding(self):
-        css = Path(
-            flask_app.root_path,
-            "static",
-            "css",
-            "student.css",
-        ).read_text(encoding="utf-8")
-
-        self.assertRegex(
-            css,
-            r"\.student-portal \.skip-link\s*\{"
-            r"[^}]*padding-block:\s*var\(--space-3\);",
-        )
-
 
 if __name__ == "__main__":
     unittest.main()

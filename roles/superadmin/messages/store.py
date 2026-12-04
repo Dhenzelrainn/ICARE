@@ -1,8 +1,6 @@
 from datetime import datetime, timedelta, timezone
 import logging
 
-from supabase import ClientOptions, create_client
-
 from .events import MessageEventCursor
 from .rules import (
     SuperAdminMessageValidationError,
@@ -14,6 +12,7 @@ from .rules import (
     parse_pagination,
     parse_search_query,
 )
+from core.service_client import service_client as _make_client
 
 
 MEMBERSHIP_COLUMNS = "conversation_id"
@@ -469,22 +468,6 @@ class SuperAdminMessageStore:
                 "Messages are unavailable right now."
             )
         return rows
-
-
-def _make_client(settings):
-    options = ClientOptions(
-        auto_refresh_token=False,
-        persist_session=False,
-        postgrest_client_timeout=5,
-    )
-    options.headers["Authorization"] = (
-        f"Bearer {settings.supabase_auth_admin_jwt}"
-    )
-    return create_client(
-        settings.supabase_url,
-        settings.supabase_secret_key,
-        options=options,
-    )
 
 
 def _validated_pagination(cursor, limit):

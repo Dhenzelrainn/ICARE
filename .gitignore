@@ -38,11 +38,6 @@ csvFiles/
 static/uploads/*
 !static/uploads/.gitkeep
 
-static/uploads/
-static/uploads/*
-!static/uploads/**/
-!static/uploads/**/.gitkeep
-
 # Node and Vite caches
 node_modules/
 .vite/

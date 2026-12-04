@@ -1,8 +1,9 @@
 import re
 from datetime import datetime
 
-from flask import current_app, jsonify, request
+from flask import current_app, request
 from core.app_config import RuntimeSettings
+from core.api_response import api_response as _response
 
 
 _IANA_TIMEZONE_NAME = re.compile(
@@ -88,13 +89,6 @@ def read_general_settings(settings):
             "source": "not_configured",
         },
     }
-
-
-def _response(*, data=None, error=None, status=200):
-    response = jsonify({"error": error} if error else {"data": data})
-    response.status_code = status
-    response.headers["Cache-Control"] = "no-store"
-    return response
 
 
 def register_superadmin_general_settings_routes(app):

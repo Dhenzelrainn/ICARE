@@ -1,12 +1,14 @@
 import json
 from uuid import UUID
 
-from flask import current_app, jsonify, request
+from flask import current_app, request
 from flask_login import current_user
-from supabase import ClientOptions, create_client
 from werkzeug.exceptions import BadRequest, RequestEntityTooLarge
 
 from core.auth import validate_csrf_token
+from core.service_client import service_client as _client
+from core.api_response import api_response as _response
+from core.api_response import reject_duplicate_keys as _json_object_without_duplicate_keys
 
 
 NOTIFICATION_EVENT_KEY = "settings_audit_retention_changed"
@@ -25,22 +27,6 @@ class NotificationPreferenceStoreForbidden(RuntimeError):
 
 class NotificationPreferenceStoreValidationError(RuntimeError):
     pass
-
-
-def _client(settings):
-    options = ClientOptions(
-        auto_refresh_token=False,
-        persist_session=False,
-        postgrest_client_timeout=5,
-    )
-    options.headers["Authorization"] = (
-        f"Bearer {settings.supabase_auth_admin_jwt}"
-    )
-    return create_client(
-        settings.supabase_url,
-        settings.supabase_secret_key,
-        options=options,
-    )
 
 
 def _normalize_actor_id(actor_id):
@@ -124,24 +110,8 @@ class SuperAdminNotificationPreferenceStore:
         return {"enabled": data["enabled"]}
 
 
-def _response(*, data=None, error=None, status=200):
-    response = jsonify({"error": error} if error else {"data": data})
-    response.status_code = status
-    response.headers["Cache-Control"] = "no-store"
-    return response
-
-
 def _is_notification_settings_api_path(path):
     return path == PREFERENCE_PATH
-
-
-def _json_object_without_duplicate_keys(pairs):
-    value = {}
-    for key, item in pairs:
-        if key in value:
-            raise ValueError("duplicate JSON field")
-        value[key] = item
-    return value
 
 
 def _parse_patch_body():

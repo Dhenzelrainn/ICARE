@@ -1,8 +1,8 @@
 # ICARE-WEB
 
 iCare Daycare Management System. Flask remains the application and security
-boundary. React/Vite currently serves only the approved Super Admin dashboard,
-Admin Accounts page, and registration preview.
+boundary. React/Vite renders the pages for every portal through
+`templates/react_host.html`.
 
 ## Super Admin migration
 

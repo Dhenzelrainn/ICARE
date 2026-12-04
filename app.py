@@ -1,24 +1,17 @@
 from flask import Flask, render_template, request, redirect, url_for, session, flash, get_flashed_messages, jsonify, current_app, send_from_directory, make_response
 from markupsafe import escape
 from jinja2.utils import htmlsafe_json_dumps
-from werkzeug.security import generate_password_hash, check_password_hash
 from datetime import date, datetime, timedelta, timezone
-from flask import Blueprint
-teacher_bp = Blueprint('teacher', __name__)
-from flask_login import login_required, current_user
 from flask import abort
 import os, json, re, tempfile
 from dotenv import load_dotenv
-from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
-from werkzeug.utils import secure_filename
+from flask_login import LoginManager, login_user, logout_user, login_required, current_user
 from werkzeug.exceptions import BadRequest
 import calendar
 from flask import g
 from uuid import UUID
 from zoneinfo import ZoneInfo
-import httpx
 import time
-from datetime import datetime
 from flask_session import Session as ServerSideSession
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
@@ -94,18 +87,14 @@ from roles.superadmin.settings.notifications import (
 
 load_dotenv()
 
-def to_date(date_str):
-    try:
-        return datetime.fromisoformat(date_str.replace("Z", ""))
-    except:
-        return None
-
 # -------------------------------
 # FLASK CONFIG
 # -------------------------------
 app = Flask(__name__)
 _runtime_settings = RuntimeSettings.from_environment()
 app.config.update(_runtime_settings.flask_config)
+# Upload routes raise this per request.
+app.config["MAX_CONTENT_LENGTH"] = 1024 * 1024
 app.config.setdefault(
     "FRONTEND_DIST_DIR",
     os.path.join(app.root_path, "frontend", "dist"),
@@ -652,6 +641,9 @@ def add_security_headers(response):
         f"script-src {script_sources}; "
         f"connect-src {connect_sources}"
     )
+    # Not current_user: loading it here could abort inside after_request.
+    if request.endpoint not in {"static", "frontend_assets"} and session.get("_user_id"):
+        response.headers["Cache-Control"] = "no-store"
     if current_app.config["APP_ENV"] == "production":
         response.headers["Strict-Transport-Security"] = "max-age=31536000"
     return response
@@ -661,69 +653,6 @@ login_manager = LoginManager()
 login_manager.init_app(app)
 login_manager.login_view = 'login'
 login_manager.login_message_category = 'error'
-
-@app.template_filter('datefmt')
-def datefmt(value, fmt="%B %d, %Y"):
-    """
-    Safely format dates coming from API responses.
-    Handles strings like '2024-01-10', datetime objects,
-    and returns them without raising Jinja errors.
-    """
-    if not value:
-        return ""
-
-    # Already a datetime?
-    if isinstance(value, datetime):
-        return value.strftime(fmt)
-
-    # Convert from string
-    try:
-        dt = datetime.strptime(value[:10], "%Y-%m-%d")
-        return dt.strftime(fmt)
-    except:
-        return value  # fallback
-
-
-
-
-# -------------------------------
-# UPLOAD CONFIGURATION
-# -------------------------------
-basedir = os.path.abspath(os.path.dirname(__file__))
-
-UPLOAD_FOLDER = os.path.join(app.root_path, 'static', 'reports')
-os.makedirs(UPLOAD_FOLDER, exist_ok=True)
-app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
-
-ADMIN_UPLOAD_FOLDER = os.path.join(app.root_path, 'static', 'uploads', 'admin_profiles')
-os.makedirs(ADMIN_UPLOAD_FOLDER, exist_ok=True)
-app.config['ADMIN_UPLOAD_FOLDER'] = ADMIN_UPLOAD_FOLDER
-
-STUDENT_UPLOAD_FOLDER = os.path.join(app.root_path, 'static', 'uploads', 'student_profiles')
-os.makedirs(STUDENT_UPLOAD_FOLDER, exist_ok=True)
-app.config['STUDENT_UPLOAD_FOLDER'] = STUDENT_UPLOAD_FOLDER
-
-ENROLL_UPLOAD_FOLDER = os.path.join(app.root_path, 'static', 'uploads', 'enrollment_profiles')
-os.makedirs(ENROLL_UPLOAD_FOLDER, exist_ok=True)
-app.config['ENROLL_UPLOAD_FOLDER'] = ENROLL_UPLOAD_FOLDER
-
-TEACHER_UPLOAD_FOLDER = os.path.join(app.root_path, 'static', 'uploads', 'teacher_profiles')
-os.makedirs(TEACHER_UPLOAD_FOLDER, exist_ok=True)
-app.config["TEACHER_UPLOAD_FOLDER"] = os.path.join(app.root_path, "static/uploads/teacher_profiles")
-
-
-
-
-
-
-
-
-# -------------------------------
-
-
-
-
-
 
 # -------------------------------
 # HELPERS & DECORATORS
@@ -744,7 +673,7 @@ def inject_csrf_token():
 @app.before_request
 def enforce_session_limits():
     # Registered first, so an ended session never reaches the auth provider.
-    if request.endpoint in {"static", "login", "logout"}:
+    if request.endpoint in {"static", "frontend_assets", "login", "logout"}:
         return
     user_id = session.get("_user_id")
     if not user_id:
@@ -767,7 +696,7 @@ def enforce_session_limits():
 
 @app.before_request
 def refresh_authenticated_identity():
-    if request.endpoint in {"static", "login", "logout"}:
+    if request.endpoint in {"static", "frontend_assets", "login", "logout"}:
         return
     if session.get("_user_id"):
         current_user.is_authenticated
@@ -850,6 +779,11 @@ def load_user(user_id):
             refresh_token,
             user_id,
         )
+    except AuthenticationUnavailable:
+        # Logout must still clear the session while sign-in cannot be checked.
+        if request.endpoint == "logout":
+            return None
+        abort(503)
     except AuthenticationExpired:
         _record_rejected_activity_session(
             session.get("activity_session_id"),
@@ -1338,7 +1272,6 @@ def bodyparts_main():
     return _react_page_response("Body Parts | Choose Difficulty", body_class="game-menu-page")
 
 
-
 # -------------------------------
 # ADMIN PAGE
 # -------------------------------
@@ -1375,7 +1308,6 @@ def admin_profile_api():
     )
 
 
-
 # ================================================
 # ADMIN EDIT PROFILE (FIXED VERSION)
 # ================================================
@@ -1383,17 +1315,6 @@ def admin_profile_api():
 @login_required
 def admin_edit_profile():
     return _database_unavailable()
-
-
-@app.context_processor
-def inject_admin_sidebar_data():
-    return {}
-
-
-
-
-
-
 
 
 @app.route('/admin_base')
@@ -1407,12 +1328,6 @@ def admin_students_accounts():
         body_class="admin-portal role-shell",
         status=503,
     )
-
-
-
-
-
-
 
 
 @app.route('/admin/archive_student/<int:id>', methods=['POST'])
@@ -1441,28 +1356,14 @@ def admin_enrollment():
     )
 
 
-
-
-
-from random import randint
-from werkzeug.security import generate_password_hash
-
 @app.post('/approve_enrollment/<int:id>')
 def approve_enrollment(id):
     return _database_unavailable()
 
 
-
-
-
-
-
-
-
 @app.post('/reject_enrollment/<int:id>')
 def reject_enrollment(id):
     return _database_unavailable()
-
 
 
 @app.route('/delete_enrollment/<int:id>', methods=['POST'])
@@ -1472,18 +1373,6 @@ def delete_enrollment(id):
 @app.route('/admin/add-enrollment', methods=['GET', 'POST'])
 def admin_add_enrollment():
     return _database_unavailable()
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 @app.route('/admin_students')
@@ -1513,12 +1402,9 @@ def admin_students_api():
     return jsonify(data=records, search=search_query)
 
 
-
-
 @app.route('/admin_graduated_students')
 def admin_graduated_students():
     return _admin_read_unavailable()
-
 
 
 @app.route('/mark_student_graduated/<int:id>', methods=['POST'])
@@ -1529,8 +1415,6 @@ def mark_student_graduated(id):
 @app.route('/admin/delete_graduated_student/<int:id>', methods=['POST'])
 def delete_graduated_student(id):
     return _database_unavailable()
-
-
 
 
 @app.route('/admin/view_enrollment/<int:id>')
@@ -1557,8 +1441,6 @@ def admin_teachers():
     )
 
 
-
-
 @app.route('/admin/reports')
 def admin_reports():
     return _react_page_response(
@@ -1566,8 +1448,6 @@ def admin_reports():
         body_class="admin-portal role-shell",
         status=503,
     )
-
-
 
 
 @app.route('/add_teacher_admin')
@@ -1582,9 +1462,9 @@ def get_barangays():
             data = json.load(f)
             barangays = data.get('Pila', [])  # Extract the list under "Pila"
         return jsonify(barangays)
-    except Exception as e:
-        print("Error loading barangays.json:", e)
-        return jsonify({"error": str(e)}), 500
+    except Exception:
+        current_app.logger.exception("Could not load barangays.json")
+        return jsonify({"error": "Barangay list is unavailable."}), 500
 
 # -------------------------
 # SAVE TEACHER (FULL FIXED)
@@ -1592,11 +1472,6 @@ def get_barangays():
 @app.route('/save_teacher', methods=['POST'])
 def save_teacher():
     return _database_unavailable()
-
-
-
-
-
 
 
 @app.route("/view_teacher/<int:id>")
@@ -1610,9 +1485,6 @@ def view_teacher(id):
 @app.route('/edit_teacher/<int:id>', methods=['GET', 'POST'])
 def edit_teacher(id):
     return _database_unavailable()
-
-
-
 
 
 @app.route('/delete_teacher/<int:id>')
@@ -1643,21 +1515,15 @@ def delete_teacher_permanent(id):
     return _database_unavailable()
 
 
-
-
-
 @app.route('/submit_report', methods=['GET', 'POST'])
 @login_required
 def submit_report():
     return _database_unavailable()
 
 
-
-
 @app.route('/delete_report/<int:report_id>', methods=['POST'])
 def delete_report(report_id):
     return _database_unavailable()
-
 
 
 # ================================
@@ -1669,15 +1535,9 @@ def edit_student_account(id):
     return _database_unavailable()
 
 
-
-
 @app.route('/update_student_account/<int:id>', methods=['POST'])
 def update_student_account(id):
     return _database_unavailable()
-
-
-
-
 
 
 #  Deactivate Student Account
@@ -1686,24 +1546,15 @@ def deactivate_student_account(id):
     return _database_unavailable()
 
 
-
-
-
-
 #  Activate Student Account
 @app.route('/activate_student_account/<int:id>')
 def activate_student_account(id):
     return _database_unavailable()
 
 
-
-
-
-
 @app.route('/delete_student_account/<int:id>', methods=['POST'])
 def delete_student_account(id):
     return _database_unavailable()
-
 
 
 @app.route('/view_admin_student/<uuid:id>')
@@ -1763,7 +1614,6 @@ def teacherdashboard():
         },
         body_class="teacher-portal role-shell",
     )
-
 
 
 @app.route('/teacher/attendance/calendar', methods=['GET'])
@@ -1902,9 +1752,6 @@ def teacher_attendance_date(selected_date):
     )
 
 
-
-
-
 @app.route('/teacher/students')
 @login_required
 def teacher_Students():
@@ -2005,12 +1852,9 @@ def teacher_Progress():
     )
 
 
-
-
 @app.route('/save_score', methods=['POST'])
 def save_score():
     return _database_unavailable()
-
 
 
 @app.route('/teacher/reports', methods=['GET', 'POST'])
@@ -2220,7 +2064,6 @@ def _is_valid_teacher_record_shape(row):
     return True
 
 
-
 @app.route('/super_admin/admins')
 def superadmins_admins():
     return _react_page_response("Admin Accounts | Super Admin | iCare")
@@ -2293,7 +2136,6 @@ def superadmin_admin_accounts_api():
     )
 
 
-
 @app.post('/super_admin/admins/<int:uid>/reset')
 def superadmin_reset_admin_password(uid):
     return _database_unavailable()
@@ -2309,12 +2151,9 @@ def superadmin_view_admin(uid):
     return _react_page_response("Admin information | Super Admin | iCare")
 
 
-
-
 @app.post("/superadmin/archive_admin/<int:uid>")
 def superadmin_archive_admin(uid):
     return _database_unavailable()
-
 
 
 @app.post("/superadmin/restore_admin/<int:uid>")
@@ -2327,18 +2166,14 @@ def superadmin_archived_admins():
     return _react_page_response("Archived Admins | Super Admin | iCare")
 
 
-
-
 @app.post("/superadmin/delete_admin/<int:uid>")
 def superadmin_delete_admin(uid):
     return _database_unavailable()
 
 
-
 @app.route('/super_admin/teachers')
 def superadmin_teachers():
     return _react_page_response("Teachers | Super Admin | iCare")
-
 
 
 @app.route('/superadmin/archived_teachers')
@@ -2359,7 +2194,6 @@ def superadmin_restore_teacher(id):
 @app.post('/superadmin/delete_teacher_permanent/<int:id>')
 def superadmin_delete_teacher_permanent(id):
     return _database_unavailable()
-
 
 
 @app.post('/superadmin_delete_teacher/<int:id>')
@@ -2541,11 +2375,9 @@ def superadmin_students():
     return _react_page_response("Students | Super Admin | iCare")
 
 
-
 @app.route("/superadmin/students/<int:sid>", methods=["GET"])
 def superadmin_view_student(sid):
     return _react_page_response("Student information | Super Admin | iCare")
-
 
 
 @app.route("/superadmin/students/archived", methods=["GET"])
@@ -2555,7 +2387,6 @@ def superadmin_students_archived():
 @app.post("/superadmin/students/<int:sid>/archive")
 def superadmin_archive_student(sid):
     return _database_unavailable()
-
 
 
 @app.post('/super_admin/students/<int:sid>/toggle_graduated')

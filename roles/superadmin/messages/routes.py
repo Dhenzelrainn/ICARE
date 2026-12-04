@@ -1,5 +1,5 @@
 import time
-from flask import Response, current_app, jsonify, request, session, stream_with_context
+from flask import Response, current_app, request, session, stream_with_context
 from flask_login import current_user
 from werkzeug.exceptions import BadRequest, HTTPException, RequestEntityTooLarge
 
@@ -25,6 +25,7 @@ from .store import (
     SuperAdminMessageNotFound,
     SuperAdminMessageUnavailable,
 )
+from core.api_response import api_response as _response
 
 
 MAX_FORM_BODY_BYTES = 32 * 1024
@@ -43,13 +44,6 @@ MESSAGE_FIELDS = frozenset({
     CSRF_FIELD,
 })
 ACTION_FIELDS = frozenset({CSRF_FIELD})
-
-
-def _response(*, data=None, error=None, status=200):
-    response = jsonify({"error": error} if error else {"data": data})
-    response.status_code = status
-    response.headers["Cache-Control"] = "no-store"
-    return response
 
 
 def _with_store(operation):

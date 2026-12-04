@@ -3,7 +3,7 @@ import re
 from typing import Callable
 from uuid import UUID
 
-from supabase import ClientOptions, create_client
+from core.service_client import service_client as _client
 
 
 _MAX_POSTGRES_BIGINT = 9_223_372_036_854_775_807
@@ -30,22 +30,6 @@ class SettingsStoreForbidden(RuntimeError):
 
 class SettingsStoreValidationError(RuntimeError):
     pass
-
-
-def _client(settings):
-    options = ClientOptions(
-        auto_refresh_token=False,
-        persist_session=False,
-        postgrest_client_timeout=5,
-    )
-    options.headers["Authorization"] = (
-        f"Bearer {settings.supabase_auth_admin_jwt}"
-    )
-    return create_client(
-        settings.supabase_url,
-        settings.supabase_secret_key,
-        options=options,
-    )
 
 
 def _normalize_actor_id(actor_id):
