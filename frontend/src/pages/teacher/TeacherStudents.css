@@ -14,20 +14,6 @@
   font-size: var(--font-size-sm);
 }
 
-.teacher-preview-state {
-  padding: var(--space-6);
-}
-
-.teacher-preview-state h2 {
-  margin: 0 0 var(--space-2);
-  font-size: var(--font-size-lg);
-}
-
-.teacher-preview-state p {
-  margin: 0;
-  color: var(--color-text);
-}
-
 .teacher-roster-search {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

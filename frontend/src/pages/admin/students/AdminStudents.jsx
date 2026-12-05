@@ -9,6 +9,7 @@ import {
   StudentDetailView,
   StudentDirectoryView,
 } from '../../../components/admin/students/AdminStudentRecords.jsx'
+import '../../../components/admin/students/StudentTabs.css'
 import './AdminStudents.css'
 
 function readSearchParameter() {
@@ -57,7 +58,10 @@ function AdminStudentDirectory() {
 
   function applySearch(event) {
     event.preventDefault()
-    const search = searchInput.trim()
+    runSearch(searchInput.trim())
+  }
+
+  function runSearch(search) {
     setSearchInput(search)
     if (search === appliedSearch) return
 
@@ -78,6 +82,7 @@ function AdminStudentDirectory() {
       searchInput={searchInput}
       onSearchInput={setSearchInput}
       onSearchSubmit={applySearch}
+      onSearchClear={() => runSearch('')}
     />
   )
 }

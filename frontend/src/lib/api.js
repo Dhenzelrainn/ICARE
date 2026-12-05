@@ -23,6 +23,7 @@ export async function requestJson(path, options = {}) {
       : 'The request could not be completed.'
     const error = new Error(message)
     error.status = response.status
+    error.fieldErrors = body?.field_errors
     throw error
   }
 

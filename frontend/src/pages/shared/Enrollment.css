@@ -1,0 +1,1451 @@
+.enrollment__form {
+  display: grid;
+  max-width: 20rem;
+  gap: var(--space-2);
+}
+
+.enrollment__form label {
+  font-weight: 600;
+}
+
+.enrollment__form input,
+.enrollment__submit {
+  min-height: 44px;
+}
+
+.enrollment__error {
+  color: var(--color-danger);
+}
+
+.enrollment__result {
+  margin-top: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid;
+  border-radius: 8px;
+}
+
+.enrollment__result h2 {
+  margin: 0 0 var(--space-2);
+  font-size: 1.25rem;
+}
+
+.enrollment__result p:last-child {
+  margin-bottom: 0;
+}
+
+.enrollment__result--ok {
+  background: var(--color-success-surface);
+  color: var(--color-success);
+}
+
+.enrollment__result--blocked {
+  background: var(--color-warning-surface);
+  color: var(--color-warning);
+}
+
+.enrollment .enrollment__submit {
+  border-color: var(--color-primary);
+  border-radius: 8px;
+  background: var(--color-primary);
+  color: var(--color-canvas);
+}
+
+.enrollment .enrollment__submit:hover {
+  background: var(--color-primary-hover);
+}
+
+.enrollment .enrollment__result p {
+  margin: 0 0 var(--space-3);
+}
+
+.enrollment .enrollment__result p:last-child {
+  margin-bottom: 0;
+}
+
+.enrollment .enrollment__submit:hover {
+  color: var(--color-canvas);
+}
+
+.enrollment__email {
+  margin-top: var(--space-6);
+}
+
+.enrollment__email h2 {
+  margin: 0 0 var(--space-3);
+  font-size: 1.25rem;
+}
+
+.enrollment .enrollment__change {
+  min-height: 44px;
+  padding: 0;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+
+.enrollment ul {
+  padding-left: 0;
+}
+
+.enrollment-application {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.enrollment-application h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.enrollment-application fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.enrollment-application legend {
+  margin-bottom: var(--space-3);
+  color: var(--color-ink);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.enrollment-application__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  align-items: start;
+  gap: var(--space-3) var(--space-4);
+}
+
+.enrollment-application__field {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-1);
+}
+
+.enrollment-application__field--wide {
+  grid-column: 1 / -1;
+}
+
+.enrollment-application__field label {
+  margin: 0;
+  font-weight: 600;
+}
+
+.enrollment .enrollment-application__field p {
+  color: var(--color-muted);
+  font-size: 0.875rem;
+}
+
+.enrollment-application__field input,
+.enrollment-application__field [data-slot="select-trigger"],
+.enrollment-application__field textarea {
+  width: 100%;
+  min-height: 44px;
+  font-size: 1rem;
+}
+
+.enrollment-application__field [data-slot="select-trigger"],
+.enrollment-application__field textarea {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-canvas);
+  color: var(--color-text);
+}
+
+.enrollment-application__field textarea {
+  min-height: 5.5rem;
+}
+
+/* The popup is portalled out of .enrollment, so it is styled by its own classes. */
+.enrollment-select__popup .enrollment-select__item {
+  min-height: 44px;
+  padding-left: var(--space-3);
+  color: var(--color-text);
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.enrollment-select__popup .enrollment-select__item[data-highlighted],
+.enrollment-select__popup .enrollment-select__item[data-highlighted] * {
+  background: var(--color-primary);
+  color: var(--color-canvas);
+}
+
+.enrollment-application__consent {
+  display: flex;
+  margin: 0;
+  align-items: flex-start;
+  gap: var(--space-2);
+  cursor: pointer;
+}
+
+.enrollment-application__consent [data-slot="checkbox"] {
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  flex: none;
+  border-color: var(--color-muted);
+}
+
+.enrollment-application__consent [data-slot="checkbox"][data-checked] {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-canvas);
+}
+
+.enrollment-application__consent a {
+  color: var(--color-primary);
+}
+
+.enrollment-application dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  margin: 0;
+  gap: var(--space-3) var(--space-4);
+}
+
+.enrollment-application dt {
+  color: var(--color-muted);
+  font-size: 0.875rem;
+}
+
+.enrollment-application dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.enrollment-application__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.enrollment-application > .enrollment__submit {
+  justify-self: start;
+}
+
+/* Layout follows the user's reference of 2026-12-05: a step rail beside the form. */
+.public-notice.public-notice--enroll {
+  width: min(100% - 2rem, 48rem);
+  padding: var(--space-6) 0;
+  gap: var(--space-4);
+}
+
+.public-notice.public-notice--wizard {
+  width: min(100% - 2rem, 75rem);
+}
+
+.public-notice--enroll .public-notice__logo {
+  width: min(11rem, 100%);
+}
+
+.enrollment__topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.public-notice--enroll .public-notice__card {
+  width: 100%;
+  padding: var(--space-8);
+  gap: var(--space-6);
+  box-shadow: var(--shadow-sm);
+}
+
+.public-notice--wizard .public-notice__card {
+  grid-template-columns: 19rem minmax(0, 1fr);
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+
+.public-notice--enroll .public-notice__actions {
+  justify-content: center;
+  margin-top: 0;
+}
+
+.enrollment__rail {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-6);
+  gap: var(--space-6);
+  background: var(--color-surface);
+}
+
+.enrollment__main {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  padding: var(--space-8);
+  gap: var(--space-6);
+}
+
+.enrollment__step-heading {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.enrollment .enrollment__step-heading h2 {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: 2rem;
+}
+
+.public-notice .enrollment__step-heading p,
+.public-notice .enrollment__term {
+  color: var(--color-muted);
+}
+
+.enrollment-eligibility {
+  display: grid;
+  gap: var(--space-6);
+}
+
+.enrollment__header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.public-notice .enrollment__header p {
+  color: var(--color-muted);
+}
+
+.enrollment__header-icon,
+.enrollment-programs__icon {
+  display: grid;
+  width: 5rem;
+  height: 5rem;
+  flex: none;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--color-info-surface);
+  color: var(--color-primary);
+}
+
+.enrollment .enrollment__header-icon {
+  width: 3rem;
+  height: 3rem;
+}
+
+.enrollment__header-icon svg,
+.enrollment-programs__icon svg {
+  width: 2.5rem;
+  height: 2.5rem;
+}
+
+.enrollment .enrollment__header-icon svg {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
+.enrollment .enrollment__form {
+  max-width: none;
+  gap: var(--space-3);
+}
+
+.enrollment label {
+  margin: 0;
+}
+
+.enrollment__form > label {
+  font-size: 1.25rem;
+}
+
+.enrollment__input {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+
+.enrollment__input > svg {
+  position: absolute;
+  top: 50%;
+  left: var(--space-4);
+  color: var(--color-primary);
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.enrollment .enrollment__input input,
+.enrollment .enrollment__form input {
+  width: 100%;
+  height: 3.5rem;
+  font-size: 1.125rem;
+}
+
+.enrollment .enrollment__input input {
+  padding-left: 3.25rem;
+}
+
+.enrollment .enrollment__submit {
+  min-height: 3.5rem;
+  padding-inline: var(--space-6);
+  gap: var(--space-2);
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.enrollment .enrollment__submit svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.enrollment__check {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.enrollment__check .enrollment__input {
+  flex: 1 1 16rem;
+}
+
+.enrollment__check .enrollment__submit {
+  flex: 1 0 auto;
+}
+
+.enrollment .enrollment-programs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  margin: 0;
+  gap: var(--space-6);
+  list-style: none;
+}
+
+.enrollment-programs li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: var(--space-6);
+  gap: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+}
+
+.enrollment-programs li > div {
+  display: grid;
+  min-width: 0;
+  color: var(--color-muted);
+}
+
+.enrollment-programs__name {
+  color: var(--color-ink);
+  font-weight: 700;
+}
+
+.enrollment-programs strong {
+  color: var(--color-ink);
+  font-family: "Fredoka", ui-rounded, "Segoe UI", sans-serif;
+  font-size: 2rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.enrollment-programs li.is-match {
+  border-color: var(--color-success);
+  background: var(--color-success-surface);
+}
+
+.enrollment-programs li.is-match .enrollment-programs__icon {
+  background: var(--color-canvas);
+  color: var(--color-success);
+}
+
+.enrollment-programs__mark {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-3);
+  display: grid;
+  width: 1.75rem;
+  height: 1.75rem;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--color-success);
+  color: var(--color-canvas);
+}
+
+.enrollment-programs__mark svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.enrollment-age {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  margin: 0;
+  padding: var(--space-4) var(--space-6);
+  gap: var(--space-4) var(--space-6);
+  border-radius: 12px;
+  background: var(--color-info-surface);
+}
+
+.enrollment-age > div {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: var(--space-4);
+}
+
+.enrollment-age svg {
+  grid-row: span 2;
+  width: 1.75rem;
+  height: 1.75rem;
+  color: var(--color-primary);
+}
+
+.enrollment-age dt {
+  color: var(--color-muted);
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+.enrollment-age dd {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+/* The live regions stay mounted; empty ones must not add a card gap. */
+.enrollment > div[aria-live]:empty {
+  position: absolute;
+}
+
+.enrollment .enrollment__result {
+  margin-top: 0;
+  padding: var(--space-6);
+}
+
+.enrollment__result--icon {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+
+.enrollment__result-icon {
+  display: grid;
+  width: 3.5rem;
+  height: 3.5rem;
+  flex: none;
+  place-items: center;
+  border: 1px solid currentcolor;
+  border-radius: 50%;
+}
+
+.enrollment__result-icon svg {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
+.enrollment .enrollment__result h2,
+.enrollment__email h2 {
+  font-size: 1.5rem;
+}
+
+.enrollment .enrollment__email {
+  display: grid;
+  margin-top: 0;
+  gap: var(--space-3);
+}
+
+.enrollment__email h2 {
+  margin: 0;
+}
+
+.enrollment-application h2 {
+  font-size: 1.5rem;
+}
+
+.enrollment-application legend {
+  font-size: 1.25rem;
+}
+
+.enrollment .enrollment-application__field input,
+.enrollment .enrollment-application__field [data-slot="select-trigger"] {
+  height: 3.25rem;
+  font-size: 1.125rem;
+}
+
+@media (max-width: 40rem) {
+  .enrollment__header-icon,
+  .enrollment__result-icon {
+    display: none;
+  }
+
+  .enrollment-programs li {
+    padding: var(--space-4);
+  }
+
+  .enrollment-programs__icon {
+    width: 3.5rem;
+    height: 3.5rem;
+  }
+
+  .enrollment-programs__icon svg {
+    width: 1.75rem;
+    height: 1.75rem;
+  }
+}
+
+@media (min-width: 40rem) {
+  .enrollment__check .enrollment__submit {
+    flex-grow: 0;
+  }
+}
+
+.public-notice .enrollment__header h1 {
+  font-size: 1.375rem;
+}
+
+/* Two columns, so every field pair fills the wider card. */
+.enrollment .enrollment-application__grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+}
+
+.enrollment-programs li {
+  padding-right: 2.75rem;
+}
+
+@media (max-width: 40rem) {
+  .enrollment-programs__icon {
+    display: none;
+  }
+
+  .enrollment-programs strong {
+    font-size: 1.5rem;
+  }
+
+  .enrollment-age dd {
+    font-size: 1.125rem;
+  }
+}
+
+.enrollment .enrollment__back,
+.enrollment__topbar .enrollment__back,
+.public-notice--enroll .enrollment__follow-up {
+  font-size: inherit;
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  padding: 0 var(--space-4);
+  gap: var(--space-2);
+  border: 1px solid var(--color-primary-border);
+  border-radius: 8px;
+  background: var(--color-canvas);
+  color: var(--color-primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.enrollment .enrollment__back:hover,
+.enrollment__topbar .enrollment__back:hover,
+.public-notice--enroll .enrollment__follow-up:hover {
+  background: var(--color-primary);
+  color: var(--color-canvas);
+}
+
+.enrollment__back svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.enrollment__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: var(--space-6);
+  gap: var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+
+.enrollment__footer .enrollment__submit {
+  margin-left: auto;
+}
+
+.enrollment__notice {
+  display: flex;
+  align-items: center;
+  padding: var(--space-4);
+  gap: var(--space-4);
+  border-radius: 12px;
+  background: var(--color-info-surface);
+  color: var(--color-ink);
+}
+
+.enrollment__notice svg {
+  width: 1.75rem;
+  height: 1.75rem;
+  flex: none;
+  color: var(--color-primary);
+}
+
+.enrollment-application__required {
+  color: var(--color-danger);
+}
+
+.enrollment-progress {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.public-notice .enrollment-progress p {
+  color: var(--color-muted);
+  font-size: 0.875rem;
+}
+
+.enrollment-progress > div[aria-hidden] {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: var(--space-3);
+}
+
+.enrollment-progress span {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--color-disabled);
+}
+
+.enrollment-progress span::after {
+  display: block;
+  height: 100%;
+  background: var(--color-primary);
+  content: "";
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 500ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.enrollment-progress span.is-filled::after {
+  transform: scaleX(1);
+}
+
+.enrollment .enrollment-steps {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  gap: var(--space-3);
+  list-style: none;
+}
+
+.enrollment .enrollment-steps li {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  margin: 0;
+  padding: var(--space-3);
+  gap: var(--space-3);
+  border-radius: 12px;
+  transition: background-color 300ms ease;
+}
+
+/* The connector to the next marker; it fills green once the step is done. */
+.enrollment-steps li:not(:last-child)::before,
+.enrollment-steps li:not(:last-child)::after {
+  position: absolute;
+  top: calc(var(--space-3) + 2.5rem);
+  bottom: calc(-2 * var(--space-3));
+  left: calc(var(--space-3) + 1.25rem - 1px);
+  width: 2px;
+  background: var(--color-border);
+  content: "";
+}
+
+.enrollment-steps li:not(:last-child)::after {
+  background: var(--color-success);
+  transform: scaleY(0);
+  transform-origin: top;
+  transition: transform 450ms ease 150ms;
+}
+
+.enrollment-steps li.is-done:not(:last-child)::after {
+  transform: scaleY(1);
+}
+
+.enrollment .enrollment-steps li.is-current {
+  background: var(--color-info-surface);
+}
+
+.enrollment-steps__marker {
+  display: grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  flex: none;
+  place-items: center;
+  border: 1px solid var(--color-primary-border);
+  border-radius: 50%;
+  background: var(--color-canvas);
+  color: var(--color-muted);
+  font-weight: 700;
+  transition: background-color 300ms ease, border-color 300ms ease, color 300ms ease;
+}
+
+.is-current .enrollment-steps__marker {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-canvas);
+}
+
+.is-done .enrollment-steps__marker {
+  border-color: var(--color-success);
+  background: var(--color-success);
+  color: var(--color-canvas);
+  animation: enrollment-pop 450ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.enrollment .enrollment-steps__marker svg {
+  width: 1.5rem;
+  height: 1.5rem;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 3;
+}
+
+.enrollment-steps__marker path {
+  stroke-dasharray: 1;
+  animation: enrollment-draw 400ms ease-out 200ms backwards;
+}
+
+.enrollment-steps__text {
+  display: grid;
+  min-width: 0;
+}
+
+.enrollment-steps__title {
+  color: var(--color-ink);
+  font-weight: 700;
+}
+
+.is-current .enrollment-steps__title {
+  color: var(--color-primary);
+}
+
+.enrollment-steps__summary {
+  color: var(--color-muted);
+  font-size: 0.875rem;
+}
+
+.enrollment-art {
+  width: 100%;
+  max-width: 15rem;
+  margin: auto auto 0;
+}
+
+.enrollment-panel {
+  animation: enrollment-enter 350ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes enrollment-pop {
+  from { transform: scale(0.6); }
+}
+
+@keyframes enrollment-draw {
+  from { stroke-dashoffset: 1; }
+}
+
+@keyframes enrollment-enter {
+  from { opacity: 0; transform: translateX(16px); }
+}
+
+/* Narrow screens: the rail becomes a row of markers above the form. */
+@media (max-width: 56rem) {
+  .public-notice--wizard .public-notice__card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .enrollment__rail,
+  .enrollment__main {
+    padding: var(--space-4);
+    gap: var(--space-4);
+  }
+
+  .enrollment .enrollment-steps {
+    grid-template-columns: repeat(5, 1fr);
+    gap: 0;
+  }
+
+  .enrollment .enrollment-steps li,
+  .enrollment .enrollment-steps li.is-current {
+    justify-content: center;
+    padding: var(--space-2) 0;
+    background: none;
+  }
+
+  .enrollment-steps li:not(:last-child)::before,
+  .enrollment-steps li:not(:last-child)::after {
+    top: calc(50% - 1px);
+    bottom: auto;
+    left: calc(50% + 1.25rem);
+    width: calc(100% - 2.5rem);
+    height: 2px;
+  }
+
+  .enrollment-steps li:not(:last-child)::after {
+    transform: scaleX(0);
+    transform-origin: left;
+  }
+
+  .enrollment-steps li.is-done:not(:last-child)::after {
+    transform: scaleX(1);
+  }
+
+  /* Still read out by screen readers; the step heading shows the title. */
+  .enrollment-steps__text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .enrollment-art {
+    display: none;
+  }
+
+  .enrollment .enrollment__step-heading h2 {
+    font-size: 1.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .enrollment-panel,
+  .is-done .enrollment-steps__marker,
+  .enrollment-steps__marker path {
+    animation: none;
+  }
+
+  .enrollment-progress span::after,
+  .enrollment .enrollment-steps li,
+  .enrollment-steps li::after,
+  .enrollment-steps__marker {
+    transition: none;
+  }
+}
+
+/* User asked for a larger, centered form on desktop. */
+.public-notice.public-notice--wizard {
+  min-height: 100dvh;
+  align-content: center;
+}
+
+@media (min-width: 80rem) {
+  .public-notice.public-notice--wizard {
+    width: min(100% - 4rem, 88rem);
+  }
+
+  .public-notice--wizard .public-notice__logo {
+    width: 13rem;
+  }
+
+  .public-notice--wizard .public-notice__card {
+    grid-template-columns: 23rem minmax(0, 1fr);
+    min-height: 46rem;
+    font-size: 1.125rem;
+  }
+
+  .enrollment__rail {
+    padding: var(--space-8);
+  }
+
+  .enrollment__main {
+    padding: var(--space-12);
+  }
+
+  .public-notice .enrollment__header h1 {
+    font-size: 1.625rem;
+  }
+
+  .enrollment .enrollment__step-heading h2 {
+    font-size: 2.5rem;
+  }
+
+  .enrollment-steps__title {
+    font-size: 1.125rem;
+  }
+
+  .enrollment-steps__summary {
+    font-size: 1rem;
+  }
+}
+
+.enrollment-art {
+  height: auto;
+  max-width: 18rem;
+}
+
+.enrollment .enrollment-place__trigger {
+  display: flex;
+  width: 100%;
+  height: 3.25rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--space-3);
+  gap: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-canvas);
+  color: var(--color-text);
+  text-align: left;
+}
+
+.enrollment .enrollment-place__trigger:disabled {
+  background: var(--color-disabled);
+  cursor: not-allowed;
+}
+
+.enrollment-place__placeholder {
+  color: var(--color-muted);
+}
+
+/* The popup renders outside the card, so it needs its own type and surface. */
+.enrollment-place__popup {
+  background: var(--color-canvas);
+  color: var(--color-text);
+  font-family: "Inter", system-ui, sans-serif;
+}
+
+.enrollment-place__popup [data-slot="input-group"] {
+  height: 44px;
+}
+
+.enrollment-place__item {
+  min-height: 44px;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+/* One soft 1px line on the search box, as DESIGN.md sets for text fields. */
+.enrollment-place__popup[data-slot="combobox-content"] {
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-sm);
+}
+
+.enrollment-place__popup[data-slot="combobox-content"] [data-slot="input-group"] {
+  margin: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-canvas);
+  box-shadow: none;
+}
+
+.enrollment-place__popup[data-slot="combobox-content"] [data-slot="input-group"]:focus-within {
+  border-color: var(--color-muted);
+  outline: 1px solid var(--color-muted);
+  outline-offset: 1px;
+  box-shadow: none;
+}
+
+.enrollment-place__popup[data-slot="combobox-content"] input,
+.enrollment-place__popup[data-slot="combobox-content"] input:focus,
+.enrollment-place__popup[data-slot="combobox-content"] input:focus-visible {
+  border: 0;
+  outline: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* The addon is empty without a trigger button. */
+.enrollment-place__popup [data-slot="input-group-addon"]:empty {
+  display: none;
+}
+
+/* The house stands on the bottom edge of the card. */
+@media (min-width: 56.01rem) {
+  .public-notice--wizard .public-notice__card .enrollment__rail {
+    padding-bottom: 0;
+  }
+
+  /* The PNG has empty space under the drawing. */
+  .enrollment-art {
+    margin-bottom: -1.1rem;
+  }
+}
+
+/* Privacy Notice shares the row of the step count. */
+.enrollment-progress {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+
+.enrollment-progress > div[aria-hidden] {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+
+.enrollment-progress .public-notice__actions {
+  grid-column: 2;
+  grid-row: 1;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  white-space: nowrap;
+}
+
+/* Dropdowns focus like the text fields (DESIGN.md, Borders), not with the thick navy ring. */
+.enrollment .enrollment-place__trigger:is(:focus, :focus-visible),
+.enrollment .enrollment-application__field [data-slot="select-trigger"]:is(:focus, :focus-visible),
+.enrollment .enrollment-application__field textarea:is(:focus, :focus-visible) {
+  border: 1px solid var(--color-muted);
+  outline: 1px solid var(--color-muted);
+  outline-offset: 1px;
+  box-shadow: none;
+}
+
+/* Invalid fields keep the 1px line, in the error colour; the message below says why. */
+.enrollment [aria-invalid="true"],
+.enrollment .enrollment-application__field [aria-invalid="true"] {
+  border-color: var(--color-danger);
+}
+
+.enrollment .enrollment-application__field .enrollment__error {
+  color: var(--color-danger);
+}
+
+/* Review step: the child as a daycare name tag, then plain divided sections. */
+.enrollment-review {
+  display: grid;
+  gap: var(--space-8);
+}
+
+.enrollment-review section:not(.enrollment-review__tag) + section {
+  padding-top: var(--space-6);
+  border-top: 1px solid var(--color-border);
+}
+
+.enrollment-review header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.enrollment .enrollment-review h3 {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+.enrollment-application .enrollment-review dt {
+  font-weight: 400;
+}
+
+.enrollment .enrollment-review p {
+  margin: 0;
+}
+
+.enrollment-application .enrollment-review dl {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.enrollment-application .enrollment-review dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 9rem) minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--space-4);
+}
+
+.enrollment-application .enrollment-review dd {
+  color: var(--color-ink);
+  font-weight: 600;
+  white-space: pre-line;
+}
+
+.enrollment-application .enrollment-review dd.is-empty {
+  color: var(--color-muted);
+  font-weight: 400;
+}
+
+.enrollment-review__tag {
+  padding: var(--space-6);
+  border-radius: 12px;
+  background: var(--color-primary);
+}
+
+.enrollment .enrollment-review__tag header {
+  margin-bottom: var(--space-6);
+}
+
+.enrollment .enrollment-review__tag h3 {
+  color: var(--color-canvas);
+  font-size: 2rem;
+  line-height: 1.2;
+}
+
+.enrollment-application .enrollment-review__tag dt,
+.enrollment-application .enrollment-review__tag dd {
+  color: var(--color-canvas);
+}
+
+.enrollment-review__contacts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--space-6) var(--space-8);
+}
+
+.enrollment-review__contact {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+  overflow-wrap: anywhere;
+}
+
+.enrollment .enrollment-review h4 {
+  margin: 0 0 var(--space-1);
+  color: var(--color-muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.enrollment .enrollment-review__name {
+  color: var(--color-ink);
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.enrollment .enrollment-review__phone {
+  margin-top: var(--space-2);
+  color: var(--color-primary);
+  font-size: 1.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 36rem) {
+  .enrollment-review__tag {
+    padding: var(--space-4);
+  }
+
+  .enrollment .enrollment-review__tag h3 {
+    font-size: 1.5rem;
+  }
+
+  .enrollment-application .enrollment-review dl > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+  }
+}
+
+.enrollment .enrollment-application__consent {
+  padding: var(--space-4);
+  border-radius: 8px;
+  background: var(--color-info-surface);
+}
+
+/* Consent and Send read as one closing block. */
+.enrollment-review__send {
+  display: grid;
+  gap: var(--space-3);
+  padding-top: var(--space-6);
+  border-top: 1px solid var(--color-border);
+}
+
+.enrollment .enrollment-review__send .enrollment__footer {
+  margin: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* shadcn defaults brought back to the approved type sizes and soft borders. */
+.enrollment .enrollment-application__field [data-slot="field-label"] {
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+.enrollment [aria-invalid="true"] {
+  box-shadow: none;
+}
+
+/* The solid navy fill is the highlight; a ring around it too reads as a stray line. */
+.enrollment-select__popup,
+.enrollment-select__popup .enrollment-select__item {
+  font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
+  outline: 0;
+}
+
+/* Bootstrap's !important .border utility also matches the shadcn button's "border" class. */
+.enrollment .enrollment__back {
+  border-color: var(--color-primary-border) !important;
+}
+
+/* The same utility would hide the focus and error colours of every shadcn control. */
+.enrollment :is([data-slot="input"], [data-slot="select-trigger"], [data-slot="textarea"]) {
+  border-color: var(--color-border) !important;
+}
+
+.enrollment :is([data-slot="input"], [data-slot="select-trigger"], [data-slot="textarea"]):focus {
+  border-color: var(--color-muted) !important;
+}
+
+.enrollment [data-slot="checkbox"] {
+  border-color: var(--color-muted) !important;
+}
+
+.enrollment [data-slot="checkbox"][data-checked] {
+  border-color: var(--color-primary) !important;
+}
+
+.enrollment [data-slot][aria-invalid="true"] {
+  border-color: var(--color-danger) !important;
+}
+
+.enrollment-documents {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  gap: var(--space-4);
+  list-style: none;
+  color: var(--color-text);
+}
+
+.enrollment-documents li {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.enrollment-documents label {
+  font-weight: 600;
+}
+
+.enrollment-documents p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.enrollment-documents input {
+  min-height: 44px;
+}
+
+.enrollment--follow-up {
+  display: grid;
+  max-width: 40rem;
+  margin-inline: auto;
+  gap: var(--space-4);
+}
+
+/* Inside the card, against its bottom right border. */
+.enrollment__main:has(> .enrollment__follow-up) {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: var(--space-4);
+}
+
+.public-notice--enroll .enrollment__follow-up {
+  height: auto;
+  margin-block-start: auto;
+  justify-self: end;
+  align-self: flex-end;
+  padding-block: var(--space-2);
+  text-align: center;
+  text-decoration: none;
+  white-space: normal;
+}
+
+/* Side by side, both panels start on the same line: rail top matches the form top. */
+@media (min-width: 56.01rem) {
+  .public-notice--wizard .public-notice__card .enrollment__rail {
+    padding-top: var(--space-8);
+  }
+}
+
+@media (min-width: 80rem) {
+  .public-notice--wizard .public-notice__card .enrollment__rail {
+    /* The extra step lines up the top of the larger title letters with "Step n of 5". */
+    padding-top: calc(var(--space-12) + var(--space-3));
+  }
+}
+
+/* Phones: the bar and "Step n of 5" are the only progress, so the form starts higher. */
+@media (max-width: 56rem) {
+  .enrollment .enrollment-steps {
+    display: none;
+  }
+}
+
+@media (max-width: 40rem) {
+  .public-notice--enroll .public-notice__logo {
+    width: 6.5rem;
+  }
+
+  .enrollment .enrollment-programs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+
+  .enrollment-programs li {
+    align-items: flex-start;
+    padding: var(--space-3);
+    font-size: 0.875rem;
+  }
+
+  .enrollment-programs strong {
+    font-size: 1.25rem;
+  }
+}
+
+@media (max-width: 40rem) {
+  .public-notice.public-notice--enroll {
+    padding-block: var(--space-3);
+    gap: var(--space-3);
+  }
+
+  .public-notice--wizard .public-notice__card .enrollment__rail {
+    padding-block: var(--space-3);
+  }
+
+  .enrollment .enrollment-eligibility {
+    gap: var(--space-3);
+  }
+
+  /* The check sits on the card edge so it never covers the program name. */
+  .enrollment-programs__mark {
+    top: calc(-1 * var(--space-2));
+    right: calc(-1 * var(--space-2));
+  }
+}
+
+/* Follow-up: one row per child, so twins are told apart at a glance. */
+.enrollment .enrollment-results {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  gap: var(--space-3);
+  list-style: none;
+}
+
+.enrollment-results li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-4);
+  gap: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+}
+
+.enrollment-results li div {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-1);
+  overflow-wrap: anywhere;
+}
+
+.enrollment-results li span {
+  color: var(--color-muted);
+}

@@ -35,24 +35,22 @@ function renderPage(view) {
   )
 }
 
-test('Student Accounts keeps its approved unavailable message and return link', () => {
-  const markup = renderPage('studentAccounts')
-
-  assert.match(markup, /<h1[^>]*>This page is unavailable<\/h1>/)
-  assert.match(
-    markup,
-    /Student account lists are not available in the approved read scope\./,
-  )
-  assert.match(markup, /href="\/admin_students">Return to students<\/a>/)
-  assert.match(markup, /role="alert"/)
-})
-
-test('Enrollment list keeps its unavailable state without actions', () => {
-  const markup = renderPage('enrollment')
-
-  assert.match(markup, /Enrollment records are not part of the approved data model\./)
-  assert.match(markup, /href="\/admin_students">Return to students<\/a>/)
-  assert.doesNotMatch(markup, /<form|<button|<input/)
+test('unavailable Students views stay inside the Students tabs', () => {
+  for (const [view, href, message] of [
+    ['studentAccounts', '/admin_students_accounts', /Student account lists are not available/],
+    ['archivedStudents', '/admin/archived_students', /archive status is not modeled/],
+    ['graduatedStudents', '/admin_graduated_students', /Graduation status is not modeled/],
+  ]) {
+    const markup = renderPage(view)
+    assert.match(markup, /<h1[^>]*>Students<\/h1>/)
+    assert.match(markup, message)
+    assert.match(markup, /role="alert"/)
+    assert.match(markup, new RegExp(`href="${href}" aria-current="page"`))
+    for (const tab of ['Student Records', 'Student Accounts', 'Archive', 'Graduated']) {
+      assert.ok(markup.includes(`>${tab}</a>`), tab)
+    }
+    assert.doesNotMatch(markup, /<form|<button|<input/)
+  }
 })
 
 test('Enrollment details retain their distinct unavailable message', () => {

@@ -1,6 +1,7 @@
 import {
   Brain,
   ChartColumn,
+  ClipboardList,
   CircleUserRound,
   FolderCheck,
   Gamepad2,
@@ -162,6 +163,12 @@ export const ROLE_NAVIGATION = {
             page: 'dashboard',
             Icon: LayoutGrid,
           },
+          {
+            label: 'Activity History',
+            href: '/admin_activities',
+            page: 'activities',
+            Icon: NotebookText,
+          },
         ],
       },
       {
@@ -180,23 +187,16 @@ export const ROLE_NAVIGATION = {
             Icon: GraduationCap,
           },
           {
-            label: 'Student Accounts',
-            href: '/admin_students_accounts',
-            page: 'studentAccounts',
-            Icon: UserRoundCog,
-          },
-          {
-            label: 'Activities',
-            href: '/admin_activities',
-            page: 'activities',
-            Icon: NotebookText,
-          },
-          {
             label: 'Enrollment',
             href: '/admin_enrollment',
             page: 'enrollment',
             Icon: FolderCheck,
           },
+        ],
+      },
+      {
+        label: 'Reporting',
+        links: [
           {
             label: 'Reports',
             href: '/admin/reports',
@@ -215,6 +215,11 @@ export const ROLE_NAVIGATION = {
             showUnreadCount: true,
             Icon: Megaphone,
           },
+        ],
+      },
+      {
+        label: 'Support',
+        links: [
           {
             label: 'Help & Feedback',
             href: '/help-feedback',
@@ -275,6 +280,12 @@ export const ROLE_NAVIGATION = {
             href: '/teacher/students',
             page: 'students',
             Icon: UsersRound,
+          },
+          {
+            label: 'Enrollment',
+            href: '/teacher/enrollment',
+            page: 'enrollment',
+            Icon: ClipboardList,
           },
           {
             label: 'Reports',

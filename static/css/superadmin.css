@@ -962,6 +962,7 @@ body.superadmin-dashboard .main {
   display: flex;
   min-width: 0;
   flex: 1 1 auto;
+  flex-wrap: wrap;
   align-items: flex-end;
   justify-content: flex-end;
   gap: var(--space-2);
@@ -1293,9 +1294,9 @@ body.superadmin-dashboard .main {
   margin: 0;
   color: var(--color-ink);
   font-family: "Fredoka", var(--font-family);
-  font-size: clamp(1.75rem, 1.45rem + 1vw, 2.25rem);
-  font-weight: 600;
-  line-height: 1.15;
+  font-size: clamp(1.75rem, 1.5rem + 0.5vw, 2rem);
+  font-weight: 700;
+  line-height: 1.2;
 }
 
 .superadmin-dashboard .dashboard-welcome > div > p {
@@ -1363,7 +1364,7 @@ body.superadmin-dashboard .main {
 
 .superadmin-dashboard .dashboard-chart--attendance {
   grid-column: span 5;
-  align-self: stretch;
+  align-self: start;
 }
 
 .superadmin-dashboard .recent-activity,

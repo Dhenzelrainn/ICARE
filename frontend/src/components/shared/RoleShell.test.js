@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { readFile } from 'node:fs/promises'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import path from 'node:path'
@@ -33,6 +34,11 @@ const [
 ])
 const { ROLE_NAVIGATION } = await viteServer.ssrLoadModule(
   '/src/components/shared/roleNavigation.js',
+)
+
+const mobileHookSource = await readFile(
+  new URL('../../hooks/use-mobile.js', import.meta.url),
+  'utf8',
 )
 
 test.after(async () => viteServer.close())
@@ -235,18 +241,21 @@ test('Games & Activities is an active Super Admin link only', () => {
   }
 })
 
-test('768px desktop sidebar does not show a nonfunctional mobile menu trigger', () => {
-  const markup = renderShellAtWidth(
-    SuperAdminShell,
-    { activePage: 'gamesActivities' },
-    768,
-  )
-  const menuTrigger = markup.match(
-    /<button\b(?=[^>]*class="[^"]*\bfloating-btn\b)[^>]*>/,
-  )?.[0]
+test('every role uses the mobile drawer at 768px and the sidebar above it', () => {
+  for (const Shell of [SuperAdminShell, AdminShell, TeacherShell, StudentShell]) {
+    for (const [width, isDrawer] of [[768, true], [769, false]]) {
+      const markup = renderShellAtWidth(Shell, { activePage: 'dashboard' }, width)
+      const menuTrigger = markup.match(
+        /<button\b(?=[^>]*class="[^"]*\bfloating-btn\b)[^>]*>/,
+      )?.[0]
 
-  assert.ok(menuTrigger)
-  assert.match(menuTrigger, /\shidden(?:="")?(?:\s|>)/)
+      assert.ok(menuTrigger)
+      assert.equal(/\shidden(?:="")?(?:\s|>)/.test(menuTrigger), !isDrawer)
+      // The visible word "Menu" is the accessible name, so no label overrides it.
+      assert.doesNotMatch(menuTrigger, /aria-label=/)
+    }
+  }
+  assert.match(mobileHookSource, /MOBILE_BREAKPOINT = 769\b/)
 })
 
 test('Super Admin Messages links to its exact route and marks the active page', () => {

@@ -44,16 +44,15 @@ test('the exact approved Admin document routes resolve to their React views', ()
   assert.deepEqual(getApprovedPage('/admin_students_accounts'), {
     page: 'adminReadUnavailable',
     role: 'admin',
-    navPage: 'studentAccounts',
+    navPage: 'students',
     view: 'studentAccounts',
     title: 'Page unavailable | Admin | iCare',
   })
   assert.deepEqual(getApprovedPage('/admin_enrollment'), {
-    page: 'adminReadUnavailable',
+    page: 'adminEnrollment',
     role: 'admin',
     navPage: 'enrollment',
-    view: 'enrollment',
-    title: 'Page unavailable | Admin | iCare',
+    title: 'Enrollment | Admin | iCare',
   })
   assert.deepEqual(getApprovedPage('/admin/view_enrollment/42'), {
     page: 'adminReadUnavailable',

@@ -69,8 +69,9 @@ test('Admin dashboard presents unavailable counts without fabricated data', () =
   assert.match(markup, /<h1[^>]*>Admin Dashboard<\/h1>/)
   assert.match(
     markup,
-    /<header class="page-header portal-page-heading admin-dashboard-heading">[\s\S]*?<a class="admin-dashboard-account" href="\/admin\/profile" aria-label="View Admin profile"[^>]*>/,
+    /<header class="page-header portal-page-heading admin-dashboard-heading">[\s\S]*?<a class="admin-dashboard-account" href="\/admin\/profile">/,
   )
+  assert.doesNotMatch(markup, /View Admin profile/)
   assert.match(
     markup,
     /class="admin-dashboard-account__avatar" aria-hidden="true"><svg[^>]*aria-hidden="true"/,

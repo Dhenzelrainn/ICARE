@@ -145,3 +145,13 @@ test('Admin student detail exposes approved fields and states without writes', (
   assert.match(errorMarkup, /Student details unavailable/)
   assert.doesNotMatch(errorMarkup, /private provider failure/)
 })
+
+test('Student Records shows the Students tabs and an inline clear only with text', () => {
+  const empty = renderDirectory({ state: 'loaded', records: [], search: '', searchInput: '' })
+  assert.match(empty, /href="\/admin_students" aria-current="page"/)
+  assert.match(empty, /href="\/admin_students_accounts"/)
+  assert.doesNotMatch(empty, /aria-label="Clear search"/)
+
+  const typed = renderDirectory({ state: 'loaded', records: [student], search: '', searchInput: 'Ava' })
+  assert.match(typed, /<button[^>]*aria-label="Clear search"/)
+})

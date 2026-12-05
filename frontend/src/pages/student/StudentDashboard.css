@@ -34,7 +34,7 @@
 .student-portal .student-dashboard-profile-trigger,
 .student-portal .student-profile-dialog__close {
   display: inline-flex;
-  min-height: 44px;
+  min-height: 4rem;
   padding: var(--space-2) var(--space-4);
   align-items: center;
   justify-content: center;
@@ -70,7 +70,7 @@
   margin: 0;
   color: var(--color-ink);
   font-size: clamp(1.75rem, 1.5rem + 0.5vw, 2rem);
-  font-weight: 750;
+  font-weight: 700;
   line-height: 1.2;
 }
 
@@ -208,23 +208,34 @@
 }
 
 @media (max-width: 768px) {
-  .student-portal .student-dashboard-topbar,
-  .student-portal .student-dashboard-heading {
-    flex-wrap: wrap;
-  }
-
   .student-portal .student-dashboard-topbar {
-    margin-bottom: var(--space-6);
+    flex-wrap: wrap;
+    margin-bottom: var(--space-3);
     gap: var(--space-2);
   }
 
   .student-portal .student-dashboard-heading {
+    margin-bottom: var(--space-3);
     align-items: flex-start;
+    gap: var(--space-2);
+  }
+
+  .student-portal .student-dashboard-banner {
+    width: 4.5rem;
   }
 
   .student-portal .student-game-grid {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
     gap: var(--space-3);
+  }
+
+  .student-portal .student-game-card__image {
+    min-height: 7rem;
+    padding: var(--space-2);
+  }
+
+  .student-portal .student-game-card__image img {
+    height: 7rem;
   }
 }
 

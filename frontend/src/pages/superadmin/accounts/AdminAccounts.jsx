@@ -471,43 +471,45 @@ export default function AdminAccounts({ route }) {
               <p className="admin-accounts-count">
                 {pageResult.total} {pageResult.total === 1 ? 'admin account' : 'admin accounts'}
               </p>
-              <Pagination
-                className="admin-accounts-pagination"
-                aria-label="Admin account pages"
-              >
-                <PaginationContent className="admin-accounts-pagination__content">
-                  <PaginationItem>
-                    <PaginationPrevious
-                      text="Previous page"
-                      href={getPageHref(pageResult.page - 1)}
-                      isDisabled={!pageResult.hasPrevious}
-                      onClick={(event) => handlePaginationClick(
-                        event,
-                        pageResult.page - 1,
-                      )}
-                    />
-                  </PaginationItem>
-                  <PaginationItem>
-                    <span
-                      className="admin-accounts-pagination__current"
-                      aria-current="page"
-                    >
-                      Page {pageResult.page}
-                    </span>
-                  </PaginationItem>
-                  <PaginationItem>
-                    <PaginationNext
-                      text="Next page"
-                      href={getPageHref(pageResult.page + 1)}
-                      isDisabled={!pageResult.hasNext}
-                      onClick={(event) => handlePaginationClick(
-                        event,
-                        pageResult.page + 1,
-                      )}
-                    />
-                  </PaginationItem>
-                </PaginationContent>
-              </Pagination>
+              {(pageResult.hasPrevious || pageResult.hasNext) && (
+                <Pagination
+                  className="admin-accounts-pagination"
+                  aria-label="Admin account pages"
+                >
+                  <PaginationContent className="admin-accounts-pagination__content">
+                    <PaginationItem>
+                      <PaginationPrevious
+                        text="Previous page"
+                        href={getPageHref(pageResult.page - 1)}
+                        isDisabled={!pageResult.hasPrevious}
+                        onClick={(event) => handlePaginationClick(
+                          event,
+                          pageResult.page - 1,
+                        )}
+                      />
+                    </PaginationItem>
+                    <PaginationItem>
+                      <span
+                        className="admin-accounts-pagination__current"
+                        aria-current="page"
+                      >
+                        Page {pageResult.page}
+                      </span>
+                    </PaginationItem>
+                    <PaginationItem>
+                      <PaginationNext
+                        text="Next page"
+                        href={getPageHref(pageResult.page + 1)}
+                        isDisabled={!pageResult.hasNext}
+                        onClick={(event) => handlePaginationClick(
+                          event,
+                          pageResult.page + 1,
+                        )}
+                      />
+                    </PaginationItem>
+                  </PaginationContent>
+                </Pagination>
+              )}
             </div>
           </>
         )}

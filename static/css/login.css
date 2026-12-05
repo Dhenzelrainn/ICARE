@@ -289,6 +289,54 @@ body.login-page {
   outline-color: #0b2c80;
 }
 
+.login-enroll {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2, 8px);
+}
+
+.login-enroll p {
+  display: flex;
+  width: 100%;
+  margin: 0;
+  align-items: center;
+  gap: var(--space-3, 12px);
+  color: var(--login-muted);
+  font-size: 0.875rem;
+}
+
+.login-enroll p::before,
+.login-enroll p::after {
+  flex: 1;
+  border-top: 1px solid var(--color-border, #d7e1ea);
+  content: "";
+}
+
+.login-enroll a {
+  display: inline-flex;
+  min-height: 44px;
+  padding: var(--space-2, 8px) var(--space-6, 24px);
+  align-items: center;
+  gap: var(--space-2, 8px);
+  border-radius: 999px;
+  background: var(--color-info-surface, #eff6ff);
+  color: var(--login-action);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.login-enroll a:hover {
+  background: var(--login-action);
+  color: #fff;
+}
+
+.login-enroll svg,
+.login-privacy svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
 .login-stripe {
   display: grid;
   width: 100%;
@@ -411,6 +459,15 @@ body.login-page {
   }
 }
 
+/* Narrow phones: keep the enrollment link on one line. */
+@media (max-width: 22rem) {
+  .login-enroll a {
+    padding-inline: var(--space-3, 12px);
+    font-size: 0.875rem;
+    white-space: nowrap;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .login-page *,
   .login-page *::before,
@@ -428,7 +485,8 @@ body.login-page {
   align-items: center;
   justify-content: center;
   margin-top: 0.75rem;
-  color: var(--login-action);
+  gap: var(--space-2, 8px);
+  color: var(--login-muted);
 }
 
 .login-privacy:focus-visible {

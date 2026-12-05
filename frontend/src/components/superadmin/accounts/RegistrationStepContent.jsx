@@ -20,6 +20,8 @@ import {
   buildRegistrationReview,
   getTodayInputValue,
 } from '../../../features/superadmin/accounts/adminRegistration.js'
+import { formatInitial } from '../../../features/shared/middleInitial.js'
+import { formatMobile, MOBILE_HINT, MOBILE_PATTERN } from '../../../features/shared/mobileNumber.js'
 
 function createSelectChangeHandler(onChange, id) {
   return (value) => {
@@ -126,7 +128,7 @@ function PersonalDetails({ values, errors, selectedPhoto, onChange, onPhotoChang
 
       <RegistrationField
         id="middle_name"
-        label="Middle name"
+        label="Middle initial"
         optional
       >
         {(fieldProps) => (
@@ -136,7 +138,11 @@ function PersonalDetails({ values, errors, selectedPhoto, onChange, onPhotoChang
             type="text"
             autoComplete="additional-name"
             value={values.middle_name}
-            onChange={onChange}
+            maxLength={3}
+            onChange={(event) => onChange({ currentTarget: {
+              id: 'middle_name',
+              value: formatInitial(event.currentTarget.value, values.middle_name),
+            } })}
           />
         )}
       </RegistrationField>
@@ -185,20 +191,22 @@ function PersonalDetails({ values, errors, selectedPhoto, onChange, onPhotoChang
         label="Mobile number"
         required
         error={errors.mobile}
-        helper="Enter 11 digits."
+        helper={MOBILE_HINT}
       >
         {(fieldProps) => (
           <Input
             {...fieldProps}
             className="registration-input"
             type="tel"
-            maxLength={11}
             autoComplete="tel"
             inputMode="tel"
-            pattern="[0-9]{11}"
+            pattern={MOBILE_PATTERN}
             required
             value={values.mobile}
-            onChange={onChange}
+            onChange={(event) => onChange({ currentTarget: {
+              id: 'mobile',
+              value: formatMobile(event.currentTarget.value),
+            } })}
           />
         )}
       </RegistrationField>

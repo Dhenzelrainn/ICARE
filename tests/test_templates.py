@@ -49,11 +49,11 @@ class TemplateFixtureTests(unittest.TestCase):
         self.assertIn("color: var(--color-ink)", welcome_heading_rules)
         self.assertIn('font-family: "Fredoka", var(--font-family)', welcome_heading_rules)
         self.assertIn(
-            "font-size: clamp(1.75rem, 1.45rem + 1vw, 2.25rem)",
+            "font-size: clamp(1.75rem, 1.5rem + 0.5vw, 2rem)",
             welcome_heading_rules,
         )
-        self.assertIn("font-weight: 600", welcome_heading_rules)
-        self.assertIn("line-height: 1.15", welcome_heading_rules)
+        self.assertIn("font-weight: 700", welcome_heading_rules)
+        self.assertIn("line-height: 1.2", welcome_heading_rules)
         welcome_copy_rules = stylesheet.split(
             ".superadmin-dashboard .dashboard-welcome > div > p {", 1
         )[1].split("}", 1)[0]

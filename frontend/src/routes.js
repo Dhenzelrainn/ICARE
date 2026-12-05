@@ -1,6 +1,19 @@
 const approvedPages = new Map([
   ['/', { page: 'login', title: 'iCare Daycare | Login' }],
   ['/login', { page: 'login', title: 'iCare Daycare | Login' }],
+  ['/enroll', { page: 'enrollment', title: 'Daycare Enrollment | iCare' }],
+  ['/enroll/assisted', { page: 'enrollment', assisted: true, title: 'Assisted Enrollment | iCare' }],
+  ['/enroll/follow-up', { page: 'enrollmentFollowUp', title: 'Send Documents | iCare' }],
+  ['/enroll/assisted/follow-up', { page: 'enrollmentFollowUp', assisted: true, title: 'Send Documents | iCare' }],
+  [
+    '/teacher/enrollment',
+    {
+      page: 'teacherEnrollment',
+      role: 'teacher',
+      navPage: 'enrollment',
+      title: 'Enrollment | Teacher | iCare Daycare',
+    },
+  ],
   ['/privacy-notice', { page: 'privacyNotice', title: 'Privacy Notice | ICARE' }],
   [
     '/Dashboard',
@@ -92,7 +105,7 @@ const approvedPages = new Map([
     {
       page: 'adminReadUnavailable',
       role: 'admin',
-      navPage: 'studentAccounts',
+      navPage: 'students',
       view: 'studentAccounts',
       title: 'Page unavailable | Admin | iCare',
     },
@@ -100,11 +113,10 @@ const approvedPages = new Map([
   [
     '/admin_enrollment',
     {
-      page: 'adminReadUnavailable',
+      page: 'adminEnrollment',
       role: 'admin',
       navPage: 'enrollment',
-      view: 'enrollment',
-      title: 'Page unavailable | Admin | iCare',
+      title: 'Enrollment | Admin | iCare',
     },
   ],
   [

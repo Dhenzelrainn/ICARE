@@ -1,3 +1,5 @@
+import { isMobile } from '../../shared/mobileNumber.js'
+
 const requiredMessages = {
   first_name: 'First name is required.',
   surname: 'Surname is required.',
@@ -129,8 +131,8 @@ export function validateRegistrationStep(step, values, today = new Date()) {
     if (values.email?.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email.trim())) {
       errors.email = 'Enter a valid email address.'
     }
-    if (values.mobile?.trim() && !/^\d{11}$/.test(values.mobile.trim())) {
-      errors.mobile = 'Enter an 11-digit mobile number.'
+    if (values.mobile?.trim() && !isMobile(values.mobile.trim())) {
+      errors.mobile = 'Enter a number starting with 09 (11 digits) or +63.'
     }
     if (values.birth_date && values.birth_date > getTodayInputValue(today)) {
       errors.birth_date = 'Birth date cannot be in the future.'

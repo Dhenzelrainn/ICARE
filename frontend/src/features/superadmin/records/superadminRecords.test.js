@@ -36,6 +36,15 @@ test('pagination clamps invalid and out-of-range pages to a valid page', () => {
   })
 })
 
+test('a caller can choose a smaller page size', () => {
+  const records = Array.from({ length: 25 }, (_, index) => ({ id: index + 1 }))
+  const last = paginateSuperAdminRecords(records, 3, 10)
+
+  assert.deepEqual(last.data, records.slice(20))
+  assert.equal(last.pageSize, 10)
+  assert.equal(last.hasNext, false)
+})
+
 test('empty record lists still have one disabled-pager page', () => {
   assert.deepEqual(paginateSuperAdminRecords([], 1), {
     data: [],

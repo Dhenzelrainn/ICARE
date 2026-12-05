@@ -1,0 +1,743 @@
+.enrollment-settings a {
+  color: var(--color-primary);
+}
+
+.enrollment-settings__form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-6);
+}
+
+.enrollment-settings__form > :not(.enrollment-settings__column) {
+  grid-column: 1 / -1;
+}
+
+/* Cards stack per column, so a short card leaves no gap beside a tall one. */
+.enrollment-settings__column {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: var(--space-6);
+}
+
+/* Two columns once the content beside the sidebar can hold two readable forms. */
+@media (min-width: 80rem) {
+  .enrollment-settings__form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.enrollment-settings fieldset {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-6);
+  gap: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-canvas);
+}
+
+/* Floating the legend keeps it inside the card instead of on its border. */
+.enrollment-settings legend {
+  float: left;
+  width: 100%;
+  margin: 0;
+  color: var(--color-ink);
+  font-family: "Fredoka", ui-rounded, "Segoe UI", sans-serif;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.enrollment-settings h2 {
+  margin: var(--space-2) 0 0;
+  font-size: 1rem;
+}
+
+.enrollment-settings fieldset p {
+  margin: 0;
+  color: var(--color-muted);
+}
+
+.enrollment-settings__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  align-items: start;
+  gap: var(--space-4);
+}
+
+.enrollment-settings__row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
+  align-items: end;
+  gap: var(--space-3);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.enrollment-settings__field {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-1);
+}
+
+.enrollment-settings__field label {
+  margin: 0;
+  font-weight: 600;
+}
+
+.enrollment-settings__field p {
+  font-size: 0.875rem;
+}
+
+.enrollment-settings input:not([type="checkbox"]),
+.enrollment-settings select {
+  width: 100%;
+  min-height: 44px;
+  font-size: 1rem;
+}
+
+.enrollment-settings [data-slot="native-select-wrapper"] {
+  width: 100%;
+}
+
+.enrollment-settings__year {
+  max-width: 20rem;
+  margin-bottom: var(--space-2);
+}
+
+.enrollment-settings__check {
+  display: flex;
+  min-height: 44px;
+  margin: 0;
+  align-items: center;
+  gap: var(--space-2);
+  cursor: pointer;
+}
+
+.enrollment-settings__check input {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  accent-color: var(--color-primary);
+}
+
+.enrollment-settings__secondary,
+.enrollment-settings .enrollment-settings__save {
+  min-height: 44px;
+  justify-self: start;
+  padding: var(--space-2) var(--space-4);
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.enrollment-settings__secondary {
+  border: 1px solid var(--color-primary-border);
+  background: var(--color-canvas);
+  color: var(--color-primary);
+}
+
+.enrollment-settings__secondary:hover {
+  background: var(--color-primary);
+  color: var(--color-canvas);
+}
+
+.enrollment-settings .enrollment-settings__save {
+  background: var(--color-primary);
+  color: var(--color-canvas);
+}
+
+.enrollment-settings .enrollment-settings__save:hover {
+  background: var(--color-primary-hover);
+  color: var(--color-canvas);
+}
+
+.enrollment-settings .enrollment-settings__save:disabled {
+  background: var(--color-disabled);
+  color: var(--color-muted);
+  cursor: not-allowed;
+}
+
+.enrollment-settings__error {
+  margin: 0;
+  color: var(--color-danger);
+}
+
+@media (max-width: 30rem) {
+  .enrollment-settings fieldset {
+    padding: var(--space-4);
+  }
+}
+
+/* !important: Bootstrap's .gap-2 utility also matches the shadcn "gap-2" class. */
+.enrollment-settings .enrollment-views {
+  flex-direction: column;
+  gap: var(--space-4) !important;
+}
+
+.enrollment-settings .enrollment-views [role="tablist"] {
+  display: flex;
+  width: 100%;
+  height: auto;
+  padding: 0;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+}
+
+/* !important: Bootstrap's .border utility also matches the shadcn "border" class. */
+.enrollment-settings .enrollment-views [role="tab"] {
+  height: auto;
+  min-height: 44px;
+  flex: none;
+  padding: var(--space-2) var(--space-4);
+  border: 0 !important;
+  border-bottom: 3px solid transparent !important;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  color: var(--color-muted);
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* The tab draws its own underline. */
+.enrollment-settings .enrollment-views [role="tab"]::after {
+  display: none;
+}
+
+.enrollment-settings .enrollment-views [role="tab"][aria-selected="true"] {
+  border-bottom-color: var(--color-primary) !important;
+  color: var(--color-primary);
+}
+
+.enrollment-settings .enrollment-views [role="tab"][aria-selected="false"]:hover {
+  background: var(--color-primary);
+  color: var(--color-canvas);
+}
+
+.enrollment-settings .enrollment-views :is([role="tab"], [role="tabpanel"]):focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 3px;
+  box-shadow: none;
+}
+
+.enrollment-views [role="tabpanel"] {
+  font-size: 1rem;
+}
+
+/* The intro belongs to the title, so they sit together. */
+.enrollment-settings .portal-page-heading {
+  margin-bottom: var(--space-6);
+}
+
+.enrollment-settings .portal-page-heading h1 {
+  margin-bottom: var(--space-2);
+}
+
+/* The filters fill the same width as the table below them. */
+.enrollment-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  align-items: end;
+  gap: var(--space-3);
+}
+
+.enrollment-filters > div {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-1);
+}
+
+.enrollment-filters > .enrollment-filters__search {
+  grid-column: 1 / -1;
+}
+
+@media (min-width: 80rem) {
+  .enrollment-filters {
+    grid-template-columns: minmax(16rem, 2fr) repeat(4, minmax(0, 1fr));
+  }
+
+  .enrollment-filters > .enrollment-filters__search {
+    grid-column: auto;
+  }
+}
+
+.enrollment-filters label {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.enrollment-filters [data-slot="native-select-wrapper"],
+.enrollment-filters :is(input, select) {
+  width: 100%;
+}
+
+/* !important: Bootstrap's .border utility also matches the shadcn "border" class. */
+.enrollment-filters :is(input, select) {
+  min-height: 44px;
+  border-color: var(--color-border) !important;
+  background: var(--color-canvas);
+  font-size: 0.875rem;
+}
+
+.enrollment-filters :is(input, select):focus {
+  border: 1px solid var(--color-muted) !important;
+  outline: 1px solid var(--color-muted);
+  outline-offset: 1px;
+  box-shadow: none;
+}
+
+/* Tall enough for Clear filters, so the table does not move when it appears. */
+.enrollment-queue__bar {
+  display: flex;
+  min-height: 44px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 var(--space-2);
+}
+
+.enrollment-queue__count {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.875rem;
+}
+
+.enrollment-queue {
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-canvas);
+}
+
+.enrollment-settings .enrollment-pager {
+  justify-content: flex-end;
+  margin: var(--space-3) 0 0;
+}
+
+.enrollment-settings .enrollment-pager ul {
+  margin: 0;
+  padding: 0;
+  gap: var(--space-3);
+  list-style: none;
+}
+
+.enrollment-settings .enrollment-pager li {
+  font-size: 0.875rem;
+}
+
+/* !important: Bootstrap's .border utility also matches the shadcn "border" class. */
+.enrollment-settings .enrollment-pager :is(a, button) {
+  min-height: 44px;
+  border: 1px solid var(--color-primary-border) !important;
+  border-radius: 8px;
+  background: var(--color-canvas);
+  color: var(--color-primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.enrollment-settings .enrollment-pager a:hover {
+  background: var(--color-primary);
+  color: var(--color-canvas);
+}
+
+.enrollment-settings .enrollment-pager button:disabled {
+  background: var(--color-disabled);
+  color: var(--color-muted);
+  opacity: 1;
+}
+
+.enrollment-settings .enrollment-pager :is(a, button):focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 3px;
+}
+
+/* A shared mobile rule makes tables scroll by themselves; the region already does. */
+.enrollment-queue table {
+  display: table !important;
+  overflow: visible !important;
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+/* !important: Bootstrap's px-* utilities also match the shadcn table cell classes. */
+.enrollment-queue :is(th, td) {
+  padding: var(--space-2) !important;
+  border-color: var(--color-border);
+  white-space: nowrap;
+}
+
+.enrollment-queue th {
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-weight: 700;
+}
+
+.enrollment-queue__sub {
+  display: block;
+  color: var(--color-muted);
+  font-size: 0.75rem;
+}
+
+.enrollment-review-actions button.enrollment-settings__secondary {
+  border-color: var(--color-primary-border) !important;
+}
+
+.enrollment-queue .enrollment-settings__secondary,
+.enrollment-queue__bar .enrollment-settings__secondary {
+  min-height: 44px;
+  border-color: var(--color-primary-border) !important;
+  font-size: 0.875rem;
+}
+
+.enrollment-status {
+  display: inline-block;
+  padding: 2px var(--space-2);
+  border: 1px solid;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.enrollment-status--warning {
+  background: var(--color-warning-surface);
+  color: var(--color-warning);
+}
+
+.enrollment-status--success {
+  background: var(--color-success-surface);
+  color: var(--color-success);
+}
+
+.enrollment-status--error {
+  background: var(--color-error-surface);
+  color: var(--color-danger);
+}
+
+.enrollment-status--info {
+  background: var(--color-info-surface);
+  color: var(--color-primary);
+}
+
+.enrollment-status--neutral {
+  background: var(--color-surface);
+  color: var(--color-muted);
+}
+
+/* The record and its documents are the main column; the decision sits beside them. */
+.enrollment-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  margin-top: var(--space-6);
+  gap: var(--space-4);
+}
+
+.enrollment-detail__rail {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-4);
+}
+
+@media (min-width: 80rem) {
+  .enrollment-detail {
+    grid-template-columns: minmax(0, 1fr) 26rem;
+  }
+
+  .enrollment-detail > * {
+    grid-column: 1;
+  }
+
+  .enrollment-detail__heading {
+    grid-column: 1 / -1;
+  }
+
+  .enrollment-detail > .enrollment-detail__rail {
+    grid-column: 2;
+    grid-row: 2 / span 2;
+  }
+}
+
+/* Only where the whole rail fits, so Reject is never stuck below the screen. */
+@media (min-width: 80rem) and (min-height: 56rem) {
+  .enrollment-detail__rail {
+    position: sticky;
+    top: var(--space-4);
+  }
+}
+
+.enrollment-detail__heading > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.enrollment-detail h2 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+.enrollment-settings .enrollment-detail__heading p {
+  margin: var(--space-1) 0 0;
+  color: var(--color-muted);
+}
+
+.enrollment-detail__card {
+  min-width: 0;
+  padding: var(--space-6);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-canvas);
+}
+
+.enrollment-detail__card h3 {
+  margin: 0 0 var(--space-3);
+  font-size: 1.25rem;
+}
+
+/* One record with ruled groups, in place of a card per group. */
+.enrollment-record {
+  padding-block: 0;
+  container-type: inline-size;
+}
+
+/* With room, each group's title sits beside its fields so they scan as one column. */
+@container (min-width: 40rem) {
+  .enrollment-record__group {
+    display: grid;
+    grid-template-columns: 10rem minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-6);
+  }
+}
+
+.enrollment-record__group {
+  padding-block: var(--space-6);
+}
+
+.enrollment-record__group + .enrollment-record__group {
+  border-top: 1px solid var(--color-border);
+}
+
+.enrollment-record dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr));
+  margin: 0;
+  gap: var(--space-4);
+}
+
+.enrollment-record dt {
+  color: var(--color-muted);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.enrollment-record dd {
+  margin: var(--space-1) 0 0;
+  color: var(--color-ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.enrollment-record .enrollment-record__empty {
+  color: var(--color-muted);
+  font-weight: 400;
+}
+
+.enrollment-checks {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  gap: var(--space-3);
+  list-style: none;
+}
+
+.enrollment-checks li,
+.enrollment-review-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.enrollment-decision {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.enrollment-detail__rail .enrollment-detail__card {
+  padding: var(--space-4);
+}
+
+/* A batch label is long; the smaller size keeps it whole in the rail. */
+.enrollment-settings .enrollment-decision select {
+  font-size: 0.875rem;
+}
+
+/* Rejecting is the other choice, so it is set apart from Approve. */
+.enrollment-decision__row + .enrollment-decision__row {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+
+.enrollment-decision h3,
+.enrollment-decision p {
+  margin: 0;
+}
+
+.enrollment-decision .enrollment-decision__warning {
+  padding: var(--space-3);
+  border-radius: 8px;
+  background: var(--color-warning-surface);
+  color: var(--color-warning);
+  font-weight: 600;
+}
+
+.enrollment-decision__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.enrollment-settings .enrollment-decision__row .enrollment-settings__save {
+  justify-self: stretch;
+}
+
+.enrollment-decision textarea {
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  font: inherit;
+  resize: vertical;
+}
+
+.enrollment-decision .enrollment-decision__reject {
+  min-height: 44px;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--color-danger);
+  border-radius: 8px;
+  background: var(--color-canvas);
+  color: var(--color-danger);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.enrollment-decision .enrollment-decision__reject:hover {
+  background: var(--color-danger);
+  color: var(--color-canvas);
+}
+
+/* The dialog renders outside the page, so its buttons are styled here. */
+.enrollment-decision__dialog h2 {
+  font-size: 1.25rem;
+}
+
+.enrollment-decision__dialog button {
+  min-height: 44px;
+  padding: var(--space-2) var(--space-4);
+  border-radius: 8px;
+  font-weight: 600;
+}
+
+.enrollment-decision__dialog .enrollment-decision__confirm {
+  border: 1px solid var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-canvas);
+}
+
+.enrollment-decision__dialog .enrollment-decision__confirm:hover {
+  background: var(--color-primary-hover);
+}
+
+.enrollment-review-documents {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.enrollment-review-documents li {
+  padding-block: var(--space-3);
+  border-top: 1px solid var(--color-border);
+}
+
+.enrollment-review-documents h4 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.enrollment-review-documents p {
+  margin: var(--space-1) 0 0;
+}
+
+.enrollment-review-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.enrollment-review-files a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+}
+
+.enrollment-review-count {
+  color: var(--color-muted);
+  font-size: 0.875rem;
+}
+
+.enrollment-review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  margin-top: var(--space-2);
+  gap: var(--space-3);
+}
+
+.enrollment-return summary {
+  width: fit-content;
+  line-height: 26px;
+}
+
+/* An open reason field takes its own line under both buttons. */
+.enrollment-return[open] {
+  flex-basis: 100%;
+}
+
+.enrollment-return form {
+  margin-top: var(--space-3);
+}
+
+.enrollment-review-actions form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+.enrollment-review-actions label {
+  flex-basis: 100%;
+  font-weight: 600;
+}
+
+.enrollment-settings .enrollment-review-actions input {
+  width: auto;
+  max-width: 20rem;
+  min-width: 0;
+  min-height: 44px;
+  flex: 1 1 12rem;
+}
+
+.enrollment-return form {
+  max-width: 28rem;
+}

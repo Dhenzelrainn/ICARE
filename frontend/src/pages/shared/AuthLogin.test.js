@@ -78,7 +78,11 @@ test('login links the public Privacy Notice outside the sign-in form', async () 
     const html = renderToStaticMarkup(React.createElement(AuthLogin, { csrfToken: 't' }))
     const afterForm = html.slice(html.indexOf('</form>'))
 
-    assert.match(afterForm, /<a class="login-privacy" href="\/privacy-notice">Privacy Notice<\/a>/)
+    assert.match(
+      afterForm,
+      /<a class="login-privacy" href="\/privacy-notice"><svg[^>]*aria-hidden="true"[\s\S]*?<span>Privacy Notice<\/span><\/a>/,
+    )
+    assert.match(html, /<a href="\/enroll">[\s\S]*?Apply for enrollment[\s\S]*?<\/a>/)
   } finally {
     await server.close()
   }

@@ -74,7 +74,19 @@ test('live Teacher list shows only approved account fields and omits the total c
     /first_name|surname|email|mobile|address|Personal details|Contact details/,
   )
   assert.doesNotMatch(markup, /class="admin-accounts-count"/)
-  assert.match(markup, /superadmin-records-footer--pagination-only/)
+  assert.doesNotMatch(markup, /superadmin-records-footer/)
+
+  const paged = renderLiveView({
+    route: { view: 'active' },
+    state: 'success',
+    payload: {
+      data: [activeTeacher],
+      pagination: { ...pagination, hasNext: true },
+      search: '',
+      view: 'active',
+    },
+  })
+  assert.match(paged, /superadmin-records-footer--pagination-only/)
 })
 
 test('live archived Teacher list shows the server status and username search', () => {

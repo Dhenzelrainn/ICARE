@@ -2,7 +2,7 @@ import { UserRound } from 'lucide-react'
 
 export default function AdminDashboard() {
   return (
-    <section aria-labelledby="admin-dashboard-title">
+    <section className="staff-dashboard" aria-labelledby="admin-dashboard-title">
       <header className="page-header portal-page-heading admin-dashboard-heading">
         <div className="admin-dashboard-heading__copy">
           <p className="portal-page-kicker">Overview</p>
@@ -11,8 +11,6 @@ export default function AdminDashboard() {
         <a
           className="admin-dashboard-account"
           href="/admin/profile"
-          aria-label="View Admin profile"
-          title="View Admin profile"
         >
           <span className="admin-dashboard-account__avatar" aria-hidden="true">
             <UserRound size={20} />
@@ -22,7 +20,7 @@ export default function AdminDashboard() {
       </header>
 
       <section
-        className="empty-state surface"
+        className="staff-state surface"
         role="status"
         aria-labelledby="admin-dashboard-unavailable-title"
       >

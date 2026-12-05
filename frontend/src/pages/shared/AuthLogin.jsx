@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CircleCheck, Eye, EyeOff } from 'lucide-react'
+import { ArrowRight, CircleCheck, Eye, EyeOff, FileText, ShieldCheck } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '../../components/ui/button.jsx'
 import { Field, FieldGroup, FieldLabel } from '../../components/ui/field.jsx'
@@ -154,6 +154,15 @@ export function AuthLogin({ csrfToken, messages = noMessages }) {
                   Log in
                 </Button>
 
+                <div className="login-enroll">
+                  <p>New to our daycare?</p>
+                  <a href="/enroll">
+                    <FileText aria-hidden="true" />
+                    Apply for enrollment
+                    <ArrowRight aria-hidden="true" />
+                  </a>
+                </div>
+
                 <div className="login-stripe" aria-hidden="true">
                   <span />
                   <span />
@@ -163,7 +172,10 @@ export function AuthLogin({ csrfToken, messages = noMessages }) {
                 </div>
               </FieldGroup>
             </form>
-            <a className="login-privacy" href="/privacy-notice">Privacy Notice</a>
+            <a className="login-privacy" href="/privacy-notice">
+              <ShieldCheck aria-hidden="true" />
+              <span>Privacy Notice</span>
+            </a>
           </div>
         </section>
       </main>

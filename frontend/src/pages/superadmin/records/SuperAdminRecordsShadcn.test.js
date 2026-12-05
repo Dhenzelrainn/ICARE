@@ -86,8 +86,7 @@ test('Teachers uses shadcn controls and keeps the preview table accessible', () 
   assert.match(markup, /class="[^"]*superadmin-records-results/)
   assert.match(markup, /class="[^"]*superadmin-records-footer/)
   assert.match(markup, /1 teacher/)
-  assert.match(markup, /aria-label="Teacher pages"/)
-  assert.match(markup, /data-slot="pagination"/)
+  assert.doesNotMatch(markup, /data-slot="pagination"/)
   assert.doesNotMatch(markup, /class="[^"]*\bbtn\b/)
   assert.match(
     markup,
@@ -127,8 +126,7 @@ test('Students uses shadcn controls and keeps filter and detail behavior', () =>
   assert.match(markup, /class="[^"]*superadmin-records-results/)
   assert.match(markup, /class="[^"]*superadmin-records-footer/)
   assert.match(markup, /1 student/)
-  assert.match(markup, /aria-label="Student pages"/)
-  assert.match(markup, /data-slot="pagination"/)
+  assert.doesNotMatch(markup, /data-slot="pagination"/)
   assert.doesNotMatch(markup, /class="[^"]*\bbtn\b/)
   assert.match(
     markup,
@@ -314,6 +312,8 @@ test('Teachers restores a requested page and keeps page links on the teacher rou
   }, '?page=2')
 
   assert.match(markup, />Page 2</)
+  assert.match(markup, /aria-label="Teacher pages"/)
+  assert.match(markup, /data-slot="pagination"/)
   assert.match(markup, />Teacher 101<\/td>/)
   assert.match(markup, />Teacher 200<\/td>/)
   assert.doesNotMatch(markup, />Teacher 1<\/td>/)
@@ -343,7 +343,7 @@ test('Students keep year filtering while restoring the requested page', () => {
   assert.match(markup, /101 students/)
 })
 
-test('empty teacher results keep the count and disabled pager visible', () => {
+test('empty teacher results keep the count and hide the pager', () => {
   const markup = renderPage(SuperAdminTeachers, {
     previewData: { page: 'superadmin-teachers', teachers: [] },
     route: { view: 'active', teacherId: null },
@@ -351,6 +351,5 @@ test('empty teacher results keep the count and disabled pager visible', () => {
 
   assert.match(markup, />No teachers in this preview</)
   assert.match(markup, /0 teachers/)
-  assert.match(markup, /aria-label="Teacher pages"/)
-  assert.equal((markup.match(/data-disabled="true"/g) ?? []).length, 2)
+  assert.doesNotMatch(markup, /data-slot="pagination"/)
 })

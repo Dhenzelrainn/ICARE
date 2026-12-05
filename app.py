@@ -40,6 +40,9 @@ from core.auth import (
 )
 from shared.announcements.routes import register_announcement_routes
 from shared.announcements.store import AnnouncementStore
+from shared.enrollment.routes import register_enrollment_routes
+from shared.enrollment.store import EnrollmentStore
+from shared.mailer import Mailer
 from shared.learning_games import register_legacy_game_routes
 from shared.help_feedback.routes import register_help_feedback_routes
 from shared.help_feedback.store import HelpFeedbackStore
@@ -158,6 +161,7 @@ _auth_provider = None
 if _runtime_settings.supabase_configured:
     _auth_provider = SupabaseAuthProvider(_runtime_settings)
 app.extensions["icare_auth_provider"] = _auth_provider
+app.extensions["icare_mailer"] = Mailer.from_env()
 if _runtime_settings.supabase_configured and os.getenv("ICARE_ACTIVITY_LOG_ENABLED") == "1":
     app.extensions["icare_activity_store"] = ActivityStore(_runtime_settings)
 if _runtime_settings.supabase_configured:
@@ -194,6 +198,7 @@ if _runtime_settings.supabase_configured:
     app.extensions["icare_help_feedback_retention_store"] = (
         HelpFeedbackRetentionStore(_runtime_settings)
     )
+    app.extensions["icare_enrollment_store"] = EnrollmentStore(_runtime_settings)
     app.extensions["icare_help_feedback_store"] = HelpFeedbackStore(
         _runtime_settings
     )
@@ -619,6 +624,7 @@ register_help_feedback_retention_routes(app)
 register_superadmin_security_settings_routes(app)
 register_superadmin_maintenance_settings_routes(app)
 register_privacy_notice_routes(app, _react_page_response)
+register_enrollment_routes(app, _react_page_response, limiter)
 register_superadmin_notification_settings_routes(app)
 register_superadmin_notifications_routes(app)
 register_superadmin_account_routes(app)

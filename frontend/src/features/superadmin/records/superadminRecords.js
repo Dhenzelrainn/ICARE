@@ -1,6 +1,4 @@
-const pageSize = 100
-
-export function paginateSuperAdminRecords(records, requestedPage) {
+export function paginateSuperAdminRecords(records, requestedPage, pageSize = 100) {
   const totalPages = Math.max(1, Math.ceil(records.length / pageSize))
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0
     ? Math.min(requestedPage, totalPages)

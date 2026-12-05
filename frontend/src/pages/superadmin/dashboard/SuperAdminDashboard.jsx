@@ -38,6 +38,7 @@ import {
 import { Button } from '../../../components/ui/button'
 import { Card, CardContent, CardHeader } from '../../../components/ui/card'
 import { Input } from '../../../components/ui/input'
+import { toast } from '../../../components/ui/toast.jsx'
 import {
   getSuperAdminNotifications,
   markSuperAdminNotificationRead,
@@ -158,7 +159,6 @@ function DashboardNotifications() {
   const [isLoadingMore, setIsLoadingMore] = useState(false)
   const [moreError, setMoreError] = useState(false)
   const [pendingReadIds, setPendingReadIds] = useState(() => new Set())
-  const [readErrors, setReadErrors] = useState(() => new Set())
   const requestSequence = useRef(0)
   const panelId = useId()
   const headingId = useId()
@@ -196,6 +196,12 @@ function DashboardNotifications() {
       if (requestSequence.current !== requestId) return
       if (append) {
         setMoreError(true)
+        toast.add({
+          id: 'notifications-load-more',
+          type: 'error',
+          title: 'Older notifications could not be loaded.',
+          priority: 'high',
+        })
       } else {
         setLoadError(true)
         setLoadState('error')
@@ -225,12 +231,6 @@ function DashboardNotifications() {
     if (pendingReadIds.has(notification.id) || isLoadingMore) return
 
     setPendingReadIds((current) => new Set(current).add(notification.id))
-    setReadErrors((current) => {
-      const next = new Set(current)
-      next.delete(notification.id)
-      return next
-    })
-
     const csrfToken =
       document.querySelector('meta[name="csrf-token"]')?.content ?? ''
     try {
@@ -254,8 +254,18 @@ function DashboardNotifications() {
             : current.unread_count,
         }
       })
+      toast.add({
+        id: `notification-read-${notification.id}`,
+        type: 'success',
+        title: 'Notification marked as read.',
+      })
     } catch {
-      setReadErrors((current) => new Set(current).add(notification.id))
+      toast.add({
+        id: `notification-read-${notification.id}`,
+        type: 'error',
+        title: 'This notification could not be marked as read. Try again.',
+        priority: 'high',
+      })
     } finally {
       setPendingReadIds((current) => {
         const next = new Set(current)
@@ -331,7 +341,6 @@ function DashboardNotifications() {
               {page.items.map((notification) => {
                 const isRead = notification.read_at !== null
                 const isPending = pendingReadIds.has(notification.id)
-                const hasReadError = readErrors.has(notification.id)
 
                 return (
                   <li
@@ -376,20 +385,10 @@ function DashboardNotifications() {
                         </button>
                       )}
                     </div>
-                    {hasReadError && (
-                      <p className="dashboard-notification__error" role="alert">
-                        This notification could not be marked as read. Try again.
-                      </p>
-                    )}
                   </li>
                 )
               })}
             </ol>
-            {moreError && (
-              <p className="dashboard-notifications__error" role="alert">
-                Older notifications could not be loaded.
-              </p>
-            )}
             {isLoadingMore && (
               <p className="dashboard-notifications__state" role="status" aria-busy="true">
                 Loading older notifications
@@ -1030,7 +1029,7 @@ export default function SuperAdminDashboard({ previewData }) {
   ]
 
   return (
-    <div className="superadmin-page">
+    <div className="superadmin-page staff-dashboard">
       <DashboardToolbar search={search} onSearchChange={setSearch} preview={isPreview} />
 
       <header className="dashboard-welcome">

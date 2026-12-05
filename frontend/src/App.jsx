@@ -14,6 +14,8 @@ import {
 } from './routes.js'
 
 const MaintenanceModePage = lazy(() => import('./pages/shared/MaintenanceModePage.jsx'))
+const EnrollmentPage = lazy(() => import('./pages/shared/Enrollment.jsx'))
+const EnrollmentFollowUpPage = lazy(() => import('./pages/shared/EnrollmentFollowUp.jsx'))
 const PrivacyNoticePage = lazy(() => import('./pages/shared/PrivacyNotice.jsx'))
 const GameMenu = lazy(() => import('./pages/games/GameMenu.jsx'))
 const ColorRound = lazy(() => import('./pages/games/ColorRound.jsx'))
@@ -32,7 +34,9 @@ const pageComponents = {
     () => import('./pages/admin/unavailable/AdminReadUnavailable.jsx'),
   ),
   adminTeachers: lazy(() => import('./pages/admin/teachers/AdminTeachers.jsx')),
+  adminEnrollment: lazy(() => import('./pages/admin/enrollment/AdminEnrollment.jsx')),
   teacherDashboard: lazy(() => import('./pages/teacher/TeacherDashboard.jsx')),
+  teacherEnrollment: lazy(() => import('./pages/teacher/TeacherEnrollment.jsx')),
   teacherStudents: lazy(() => import('./pages/teacher/TeacherStudents.jsx')),
   teacherAttendanceCalendar: lazy(
     () => import('./pages/teacher/TeacherAttendanceCalendar.jsx'),
@@ -75,7 +79,9 @@ const pageLoadingMessages = {
   adminStudentDetail: 'Loading student details.',
   adminReadUnavailable: 'Loading Admin page.',
   adminTeachers: 'Loading teacher records.',
+  adminEnrollment: 'Loading enrollment settings.',
   teacherDashboard: 'Loading Teacher dashboard.',
+  teacherEnrollment: 'Loading enrollment.',
   teacherStudents: 'Loading assigned students.',
   teacherAttendanceCalendar: 'Loading attendance calendar.',
   teacherAttendanceDate: 'Loading attendance records.',
@@ -288,6 +294,20 @@ function App() {
       return null
     }
     return <LoginPage route={route} loginData={loginData} />
+  }
+  if (route.page === 'enrollmentFollowUp') {
+    return (
+      <Suspense fallback={<p role="status">Loading enrollment.</p>}>
+        <EnrollmentFollowUpPage assisted={route.assisted} />
+      </Suspense>
+    )
+  }
+  if (route.page === 'enrollment') {
+    return (
+      <Suspense fallback={<p role="status">Loading enrollment.</p>}>
+        <EnrollmentPage assisted={route.assisted} />
+      </Suspense>
+    )
   }
   if (route.page === 'privacyNotice') {
     return (

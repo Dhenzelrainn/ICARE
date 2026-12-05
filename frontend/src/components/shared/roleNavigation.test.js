@@ -110,12 +110,13 @@ test('Super Admin navigation uses the approved groups and existing destinations'
   )
 })
 
-test('Admin navigation keeps its existing destinations and adds announcements', () => {
+test('Admin navigation groups destinations and keeps Student Accounts under Students', () => {
   assert.deepEqual(summarizeLinks(ROLE_NAVIGATION.Admin), [
     {
       label: 'Overview',
       links: [
         { label: 'Dashboard', href: '/admin_dashboard', page: 'dashboard' },
+        { label: 'Activity History', href: '/admin_activities', page: 'activities' },
       ],
     },
     {
@@ -123,38 +124,23 @@ test('Admin navigation keeps its existing destinations and adds announcements', 
       links: [
         { label: 'Teachers', href: '/admin_teachers', page: 'teachers' },
         { label: 'Students', href: '/admin_students', page: 'students' },
-        {
-          label: 'Student Accounts',
-          href: '/admin_students_accounts',
-          page: 'studentAccounts',
-        },
-        {
-          label: 'Activities',
-          href: '/admin_activities',
-          page: 'activities',
-        },
-        {
-          label: 'Enrollment',
-          href: '/admin_enrollment',
-          page: 'enrollment',
-        },
-        { label: 'Reports', href: '/admin/reports', page: 'reports' },
+        { label: 'Enrollment', href: '/admin_enrollment', page: 'enrollment' },
       ],
+    },
+    {
+      label: 'Reporting',
+      links: [{ label: 'Reports', href: '/admin/reports', page: 'reports' }],
     },
     {
       label: 'Communication',
       links: [
-        {
-          label: 'Announcements',
-          href: '/announcements',
-          page: 'announcements',
-          showUnreadCount: true,
-        },
-        {
-          label: 'Help & Feedback',
-          href: '/help-feedback',
-          page: 'helpFeedback',
-        },
+        { label: 'Announcements', href: '/announcements', page: 'announcements', showUnreadCount: true },
+      ],
+    },
+    {
+      label: 'Support',
+      links: [
+        { label: 'Help & Feedback', href: '/help-feedback', page: 'helpFeedback' },
       ],
     },
   ])
@@ -166,7 +152,7 @@ test('Admin navigation keeps its existing destinations and adds announcements', 
   )
 })
 
-test('Teacher navigation keeps its existing destinations and adds announcements', () => {
+test('Teacher navigation groups destinations and keeps Student Accounts under Students', () => {
   assert.deepEqual(summarizeLinks(ROLE_NAVIGATION.Teacher), [
     {
       label: 'Overview',
@@ -202,6 +188,7 @@ test('Teacher navigation keeps its existing destinations and adds announcements'
           href: '/teacher/students',
           page: 'students',
         },
+        { label: 'Enrollment', href: '/teacher/enrollment', page: 'enrollment' },
         {
           label: 'Reports',
           href: '/teacher/reports',

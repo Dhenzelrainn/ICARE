@@ -1,6 +1,7 @@
 import * as React from "react"
 
-const MOBILE_BREAKPOINT = 768
+// Exclusive upper bound: DESIGN.md puts the drawer at 768px and below.
+const MOBILE_BREAKPOINT = 769
 
 function subscribe(onChange) {
   const mql = window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT - 1}px)`)

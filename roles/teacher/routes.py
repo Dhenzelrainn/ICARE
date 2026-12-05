@@ -29,6 +29,13 @@ def _teacher_read_unavailable(message, status=503):
 
 
 def register_teacher_routes(app):
+    @app.get('/teacher/enrollment')
+    def teacher_enrollment():
+        return _react_page_response(
+            "Enrollment | Teacher | iCare Daycare",
+            body_class="teacher-portal role-shell",
+        )
+
     @app.route('/teacherdashboard')
     def teacherdashboard():
         try:

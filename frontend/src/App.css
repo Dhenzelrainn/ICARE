@@ -377,6 +377,37 @@ body.role-shell [data-slot="sidebar"][data-state="collapsed"] .role-sidebar .sid
   overflow-wrap: anywhere;
 }
 
+/* One heading and unavailable-state treatment for the staff dashboards. */
+.role-shell .staff-dashboard .portal-page-heading h1 {
+  font-size: clamp(1.75rem, 1.5rem + 0.5vw, 2rem);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.role-shell .staff-state {
+  padding: var(--space-6);
+}
+
+.role-shell .staff-dashboard .staff-state {
+  max-width: 48rem;
+}
+
+.role-shell .staff-state h2 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-lg);
+}
+
+.role-shell .staff-state p {
+  margin: 0;
+  color: var(--color-text);
+}
+
+@media (min-width: 769px) {
+  body.role-shell .main:has(> .staff-dashboard) {
+    padding-inline: var(--space-8);
+  }
+}
+
 .role-shell .admin-dashboard-heading {
   display: flex;
   min-width: 0;
@@ -393,8 +424,7 @@ body.role-shell [data-slot="sidebar"][data-state="collapsed"] .role-sidebar .sid
 .role-shell .admin-dashboard-account {
   display: inline-flex;
   min-height: 44px;
-  margin-left: auto;
-  padding-inline: var(--space-2);
+  padding-inline: 0 var(--space-2);
   align-items: center;
   gap: var(--space-2);
   border-radius: var(--radius-md);
@@ -2076,4 +2106,25 @@ body.role-shell .role-page-footer a {
 body.role-shell .role-page-footer a:focus-visible {
   outline: 3px solid #003366;
   outline-offset: 2px;
+}
+
+/* DESIGN.md, Borders: every role uses the Super Admin field border and focus.
+   !important beats Bootstrap's `.border` utility on the shadcn inputs. */
+:is(.role-shell, .superadmin-portal, .public-notice) :is(
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="button"], [type="submit"]),
+  select,
+  textarea
+):not([aria-invalid="true"]) {
+  border-color: var(--color-border) !important;
+}
+
+:is(.role-shell, .superadmin-portal, .public-notice) :is(
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="button"], [type="submit"]),
+  select,
+  textarea
+):not([aria-invalid="true"]):focus-visible {
+  border-color: var(--color-muted) !important;
+  outline: 1px solid var(--color-muted) !important;
+  outline-offset: 1px !important;
+  box-shadow: none !important;
 }

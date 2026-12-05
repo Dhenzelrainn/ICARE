@@ -20,7 +20,7 @@ import {
 } from '../ui/sidebar.jsx'
 import { ROLE_NAVIGATION } from './roleNavigation.js'
 
-const ROLE_SHELL_MOBILE_QUERY = '(max-width: 767px)'
+const ROLE_SHELL_MOBILE_QUERY = '(max-width: 768px)'
 
 export function RoleShellLayout({
   roleConfig,
@@ -78,7 +78,6 @@ export function RoleShellLayout({
         ref={menuTriggerRef}
         className="floating-btn"
         type="button"
-        aria-label="Open navigation"
         aria-controls="sidebar"
         aria-expanded={mobileOpen}
         hidden={!isMobile || mobileOpen}

@@ -7,6 +7,7 @@ from flask_login import current_user, login_required
 
 from core.auth import database_unavailable
 from core.react_host import _react_page_response
+from roles.admin.enrollment import register_admin_enrollment_routes
 
 
 ADMIN_STUDENT_COLUMNS = "id,first_name,last_name,created_at"
@@ -92,6 +93,8 @@ def _load_admin_student_records(student_id=None):
 
 
 def register_admin_routes(app):
+    register_admin_enrollment_routes(app)
+
     @app.route('/admin_dashboard')
     def admin_dashboard():
         return _react_page_response(
@@ -158,9 +161,8 @@ def register_admin_routes(app):
     @app.route('/admin_enrollment')
     def admin_enrollment():
         return _react_page_response(
-            "Page unavailable | Admin | iCare",
+            "Enrollment | Admin | iCare",
             body_class="admin-portal role-shell",
-            status=503,
         )
 
     @app.post('/approve_enrollment/<int:id>')

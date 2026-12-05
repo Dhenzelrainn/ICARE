@@ -18,7 +18,7 @@ test('Admin student table scrolls inside a bounded, keyboard-focusable region', 
 test('Admin student controls meet tap target size and search reflows on mobile', () => {
   assert.match(
     styles,
-    /\.role-shell \.admin-students-search__field input,[\s\S]*?min-height:\s*44px;/,
+    /\.role-shell \.admin-students-search__group,[\s\S]*?min-height:\s*44px;/,
   )
   assert.match(
     styles,

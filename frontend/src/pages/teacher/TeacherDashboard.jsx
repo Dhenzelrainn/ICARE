@@ -9,7 +9,7 @@ export default function TeacherDashboard({ previewData }) {
     || previewData.totalStudents < 0
   ) {
     return (
-      <section className="teacher-dashboard-page" aria-labelledby="teacher-dashboard-title">
+      <section className="teacher-dashboard-page staff-dashboard" aria-labelledby="teacher-dashboard-title">
         <header className="page-header portal-page-heading">
           <div>
             <p className="portal-page-kicker">Overview</p>
@@ -27,7 +27,7 @@ export default function TeacherDashboard({ previewData }) {
   const { totalStudents } = previewData
 
   return (
-    <section className="teacher-dashboard-page" aria-labelledby="teacher-dashboard-title">
+    <section className="teacher-dashboard-page staff-dashboard" aria-labelledby="teacher-dashboard-title">
       <header className="page-header portal-page-heading">
         <div>
           <p className="portal-page-kicker">Overview</p>

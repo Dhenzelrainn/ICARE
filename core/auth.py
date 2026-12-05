@@ -383,6 +383,10 @@ READ_ROLES: dict[str, frozenset[str]] = {
     "admin_base": _ADMIN_READERS,
     "admin_dashboard": _ADMIN_READERS,
     "admin_enrollment": _ADMIN_READERS,
+    "admin_enrollment_settings_api": _ADMIN_READERS,
+    "admin_enrollment_applications_api": _ADMIN_READERS,
+    "admin_enrollment_application_api": _ADMIN_READERS,
+    "admin_enrollment_document_api": _ADMIN_READERS,
     "admin_graduated_students": _ADMIN_READERS,
     "admin_profile": _ADMIN_READERS,
     "admin_profile_api": _ADMIN_READERS,
@@ -405,7 +409,10 @@ READ_ROLES: dict[str, frozenset[str]] = {
     # Teacher read pages
     "teacher_Progress": _TEACHER_READERS,
     "teacher_Students": _TEACHER_READERS,
+    "teacher_assisted_enrollment_page": _TEACHER_READERS,
+    "teacher_enrollment_follow_up_page": _TEACHER_READERS,
     "teacher_attendance_calendar": _TEACHER_READERS,
+    "teacher_enrollment": _TEACHER_READERS,
     "teacher_view_student": _TEACHER_READERS,
     "teacherdashboard": _TEACHER_READERS,
     # Teacher pages whose GET is a form and whose write stays deferred
@@ -473,9 +480,16 @@ READ_ROLES: dict[str, frozenset[str]] = {
 }
 
 WRITE_ROLES: dict[str, frozenset[str]] = {
+    "admin_enrollment_settings_save_api": _ADMIN_READERS,
+    "admin_enrollment_decision_api": _ADMIN_READERS,
     "announcement_mark_read_api": _ANNOUNCEMENT_READERS,
     "help_feedback_create_api": _HELP_FEEDBACK_SUBMITTERS,
     "superadmin_account_deactivate_api": _SUPERADMIN_READERS,
+    "teacher_enrollment_submit_api": _TEACHER_READERS,
+    "teacher_enrollment_follow_up_api": _TEACHER_READERS,
+    "teacher_enrollment_follow_up_list_api": _TEACHER_READERS,
+    "teacher_enrollment_document_api": _TEACHER_READERS,
+    "admin_enrollment_document_review_api": _ADMIN_READERS,
     "superadmin_account_password_api": _SUPERADMIN_READERS,
     "superadmin_account_update_api": _SUPERADMIN_READERS,
     "superadmin_activity_revoke_api": _SUPERADMIN_READERS,
@@ -589,6 +603,21 @@ PUBLIC_ENDPOINTS = frozenset({
     "frontend_assets", "login", "logout", "static",
     # Readable by everyone, including during maintenance.
     "privacy_notice_page", "public_privacy_notice_api",
+    # Anonymous intake. The database keeps it closed until it is opened.
+    "enrollment_page", "enrollment_portal_api", "enrollment_eligibility_api",
+    "enrollment_email_code_api", "enrollment_email_verify_api",
+    "enrollment_submit_api", "enrollment_barangays_api",
+    "enrollment_follow_up_page", "enrollment_follow_up_api", "enrollment_document_api",
+    "enrollment_follow_up_list_api",
+})
+
+# Public, but closed to everyone during maintenance.
+ENROLLMENT_ENDPOINTS = frozenset({
+    "enrollment_page", "enrollment_portal_api", "enrollment_eligibility_api",
+    "enrollment_email_code_api", "enrollment_email_verify_api",
+    "enrollment_submit_api", "enrollment_barangays_api",
+    "enrollment_follow_up_page", "enrollment_follow_up_api", "enrollment_document_api",
+    "enrollment_follow_up_list_api",
 })
 
 # Static learning-game pages carry no role data and stay public. Matching is
@@ -621,6 +650,8 @@ def _is_public_game_rule(rule: str) -> bool:
 
 def maintenance_applies(endpoint: str | None, rule: str) -> bool:
     """Whether maintenance blocks a request that authorization already allowed."""
+    if endpoint in ENROLLMENT_ENDPOINTS:
+        return True
     if endpoint is None or endpoint in PUBLIC_ENDPOINTS:
         return False
     if current_user.is_authenticated:

@@ -1,4 +1,12 @@
 import { useRef } from 'react'
+import { X } from 'lucide-react'
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from '../../ui/input-group.jsx'
+import { StudentTabs } from './StudentTabs.jsx'
 import {
   formatAdminStudentDate,
   getAdminStudentName,
@@ -11,8 +19,15 @@ export function StudentDirectoryView({
   searchInput,
   onSearchInput,
   onSearchSubmit,
+  onSearchClear,
 }) {
   const regionRef = useRef(null)
+  const searchRef = useRef(null)
+
+  function clearSearch() {
+    onSearchClear()
+    searchRef.current?.focus()
+  }
 
   function handleScrollKeys(event) {
     const region = regionRef.current
@@ -42,6 +57,8 @@ export function StudentDirectoryView({
         <p>Find a student and open their read-only record.</p>
       </header>
 
+      <StudentTabs active="records" />
+
       <section
         className="admin-students-search"
         aria-labelledby="admin-students-search-title"
@@ -50,13 +67,27 @@ export function StudentDirectoryView({
         <form role="search" onSubmit={onSearchSubmit}>
           <div className="admin-students-search__field">
             <label htmlFor="admin-students-search-input">Student name</label>
-            <input
-              id="admin-students-search-input"
-              className="form-control"
-              type="search"
-              value={searchInput}
-              onChange={(event) => onSearchInput(event.target.value)}
-            />
+            <InputGroup className="admin-students-search__group">
+              <InputGroupInput
+                ref={searchRef}
+                id="admin-students-search-input"
+                type="search"
+                value={searchInput ?? ''}
+                onChange={(event) => onSearchInput(event.target.value)}
+              />
+              {searchInput && (
+                <InputGroupAddon align="inline-end">
+                  <InputGroupButton
+                    className="admin-students-search__clear"
+                    size="icon-sm"
+                    aria-label="Clear search"
+                    onClick={clearSearch}
+                  >
+                    <X aria-hidden="true" size={16} />
+                  </InputGroupButton>
+                </InputGroupAddon>
+              )}
+            </InputGroup>
           </div>
           <button className="btn btn-primary" type="submit">
             Search

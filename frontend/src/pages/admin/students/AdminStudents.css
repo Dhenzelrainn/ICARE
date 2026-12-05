@@ -42,7 +42,7 @@
   font-weight: 700;
 }
 
-.role-shell .admin-students-search__field input,
+.role-shell .admin-students-search__group,
 .role-shell .admin-students-search .btn,
 .role-shell .admin-student-detail-header .btn,
 .role-shell .admin-students-details-link,
@@ -50,9 +50,34 @@
   min-height: 44px;
 }
 
-.role-shell .admin-students-search__field input {
+.role-shell .admin-students-search__group {
   border-color: var(--color-border);
+  background: var(--color-canvas);
   color: var(--color-text);
+}
+
+.role-shell .admin-students-search__group input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.role-shell .admin-students-search__group input {
+  border: 0;
+}
+
+/* One focus outline, around the whole field. */
+.role-shell .admin-students-search__group input:focus-visible {
+  outline: none;
+}
+
+.role-shell .admin-students-search__group:has(input:focus-visible) {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 3px;
+}
+
+.role-shell .admin-students-search__clear {
+  width: 44px;
+  height: 44px;
+  border: 0;
 }
 
 .role-shell .admin-students-page .btn-primary {
